@@ -19,6 +19,8 @@
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true,
+        "baseUrl": ".",
+        "ignoreDeprecations": "6.0",
         "paths": {
             "@/*": [
                 "frontend/*"
@@ -35,5 +37,5 @@
         {
             "path": "./tsconfig.node.json"
         }
-    ]
+    ],
 }

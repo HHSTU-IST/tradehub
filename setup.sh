@@ -25,8 +25,8 @@ if command -v uv &>/dev/null; then
     echo "使用 uv 安装依赖..."
     uv pip install -e ..
 else
-    echo "使用 pip 安装依赖..."
-    pip install -e ..
+    echo "❌ 未找到 uv 包管理器"
+    exit 1
 fi
 cd ..
 
