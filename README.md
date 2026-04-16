@@ -1,11 +1,140 @@
-# Trade Hub
+# Trade Hub - 前后端分离的电商项目
 
-Trade Hub 是一个现代化的电子商务平台，基于 Django + TypeScript + Vue 构建。
+这是一个现代化的电商项目，采用前后端分离架构。
 
-## 技术栈
+## 🏗️ 项目架构
 
-- **后端框架**：Django 5.1
-- **前端框架**: Vue.js 3.5 (Composition API)
-- **编程语言**: TypeScript 5.7
-- **样式框架**: Tailwind CSS 4.0
-- **UI 组件**: 自定义组件 + Tailwind 工具类
+### 后端 (Backend)
+
+- **框架**: Django 5.1+
+- **API**: Django REST Framework
+- **数据库**: SQLite (开发环境)
+- **依赖管理**: uv
+
+### 前端 (Frontend)
+
+- **框架**: Vue 3 + TypeScript
+- **构建工具**: Vite
+- **状态管理**: Pinia
+- **路由**: Vue Router
+- **UI 框架**: Tailwind CSS
+- **依赖管理**: pnpm
+
+## 🚀 快速开始
+
+### 1. 安装依赖
+
+```bash
+# 运行设置脚本
+chmod +x setup.sh
+./setup.sh
+```
+
+### 2. 启动开发环境
+
+```bash
+# 运行开发启动脚本
+chmod +x start-dev.sh
+./start-dev.sh
+```
+
+或者手动启动：
+
+```bash
+# 启动后端
+cd backend
+python manage.py runserver
+
+# 启动前端（新终端）
+pnpm dev
+```
+
+### 3. 访问应用
+
+- 前端应用: <http://localhost:5173>
+- 后端 API: <http://localhost:8000/api/>
+- 管理后台: <http://localhost:8000/admin/>
+
+## 📁 项目结构
+
+```text
+tradehub/
+├── backend/                # Django 后端
+│   ├── manage.py
+│   ├── tradehub/           # Django 项目配置
+│   ├── shop/               # 商品管理应用
+│   ├── cart/               # 购物车应用
+│   └── orders/             # 订单管理应用
+├── frontend/               # Vue 前端源码
+│   ├── views/              # 页面组件
+│   ├── stores/             # Pinia 状态管理
+│   ├── api/                # API 客户端
+│   └── router/             # 路由配置
+├── package.json            # 前端依赖
+├── pyproject.toml          # 后端依赖
+└── vite.config.ts          # Vite 配置
+```
+
+## 🔧 API 端点
+
+### 商品管理
+
+- `GET /api/products/` - 获取商品列表
+- `GET /api/products/{id}/` - 获取商品详情
+
+### 购物车
+
+- `GET /api/cart/` - 获取购物车内容
+- `POST /api/cart/add/{product_id}/` - 添加商品到购物车
+- `POST /api/cart/remove/{product_id}/` - 从购物车移除商品
+
+### 订单管理
+
+- `POST /api/orders/create/` - 创建订单
+
+## 🛠️ 开发指南
+
+### 后端开发
+
+```bash
+cd backend
+python manage.py makemigrations  # 创建迁移
+python manage.py migrate         # 应用迁移
+python manage.py createsuperuser # 创建管理员
+```
+
+### 前端开发
+
+```bash
+pnpm dev      # 启动开发服务器
+pnpm build    # 构建生产版本
+pnpm lint     # 代码检查
+pnpm type-check # 类型检查
+```
+
+## 📦 部署
+
+### 后端部署
+
+1. 设置生产环境变量
+2. 配置数据库
+3. 收集静态文件: `python manage.py collectstatic`
+4. 使用 Gunicorn 或 uWSGI 运行 Django
+
+### 前端部署
+
+1. 构建生产版本: `pnpm build`
+2. 部署 `dist/` 目录到静态文件服务器
+3. 配置反向代理到后端 API
+
+## 🔒 环境变量
+
+后端需要以下环境变量：
+
+- `SECRET_KEY`: Django 密钥
+- `DEBUG`: 调试模式 (生产环境设为 False)
+- `ALLOWED_HOSTS`: 允许的主机列表
+
+## 📝 许可证
+
+MIT License

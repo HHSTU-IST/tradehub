@@ -1,0 +1,24 @@
+<template>
+  <div id="app">
+    <header class="bg-white shadow">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center py-6">
+          <h1 class="text-3xl font-bold text-gray-900">
+            <router-link to="/">Trade Hub</router-link>
+          </h1>
+          <nav class="flex space-x-4">
+            <router-link to="/" class="text-gray-600 hover:text-gray-900">Products</router-link>
+            <router-link to="/cart" class="text-gray-600 hover:text-gray-900">Cart</router-link>
+          </nav>
+        </div>
+      </div>
+    </header>
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <router-view />
+    </main>
+  </div>
+</template>
+
+<script setup lang="ts">
+// App component
+</script>

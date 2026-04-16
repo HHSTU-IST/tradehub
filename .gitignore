@@ -35,3 +35,6 @@ ipython_config.py
 .python-version
 uv.lock
 migrations
+
+# Node
+node_modules
