@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '@/views/Home.vue'
 import Cart from '@/views/Cart.vue'
+import Register from '@/views/Register.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -14,6 +15,11 @@ const router = createRouter({
             path: '/cart',
             name: 'Cart',
             component: Cart,
+        },
+        {
+            path: '/register',
+            name: 'Register',
+            component: Register,
         },
     ],
 })
