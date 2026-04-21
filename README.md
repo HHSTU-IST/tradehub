@@ -24,7 +24,6 @@
 
 - 基本功能
   - [x] 多用户注册
-  - [ ] 扫描登录
   - [x] 商品浏览
   - [x] 购物车
   - [x] 订单管理
@@ -32,8 +31,9 @@
     - [ ] 微信支付
     - [ ] 支付宝支付
 - 高级功能
+  - [ ] 扫描登录
   - [ ] 商品评论
-  - [ ] 商品收藏
+  - [x] 商品收藏
   - [ ] 订单状态跟踪
 
 ## 🚀 快速开始
@@ -80,6 +80,7 @@ tradehub/
 │   ├── tradehub/           # Django 项目配置
 │   ├── shop/               # 商品管理应用
 │   ├── cart/               # 购物车应用
+│   ├── favorites/          # 商品收藏应用
 │   └── orders/             # 订单管理应用
 ├── frontend/               # Vue 前端源码
 │   ├── views/              # 页面组件
@@ -104,6 +105,14 @@ tradehub/
 - `POST /api/cart/add/{product_id}/` - 添加商品到购物车
 - `POST /api/cart/remove/{product_id}/` - 从购物车移除商品
 - `POST /api/cart/clear/` - 清空购物车
+
+### 商品收藏
+
+- `GET /api/favorites/` - 获取收藏列表
+- `POST /api/favorites/add/{product_id}/` - 添加商品到收藏
+- `POST /api/favorites/remove/{product_id}/` - 从收藏移除商品
+- `POST /api/favorites/toggle/{product_id}/` - 切换收藏状态
+- `POST /api/favorites/clear/` - 清空收藏
 
 ### 订单管理
 

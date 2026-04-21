@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "corsheaders",
     "cart.apps.CartConfig",
+    "favorites.apps.FavoritesConfig",
     "orders.apps.OrdersConfig",
     "shop.apps.ShopConfig",
     "users.apps.UsersConfig",
@@ -127,6 +128,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 
 CART_SESSION_ID = "cart"
+FAVORITES_SESSION_ID = "favorites"
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 

@@ -3,6 +3,7 @@ import Home from '@/views/Home.vue'
 import Cart from '@/views/Cart.vue'
 import Register from '@/views/Register.vue'
 import Orders from '@/views/Orders.vue'
+import Favorites from '@/views/Favorites.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -21,6 +22,11 @@ const router = createRouter({
             path: '/register',
             name: 'Register',
             component: Register,
+        },
+        {
+            path: '/favorites',
+            name: 'Favorites',
+            component: Favorites,
         },
         {
             path: '/orders',
