@@ -24,8 +24,8 @@
 
 - 用户端
   - [x] 多用户注册
-  - [ ] 商品浏览
-  - [ ] 购物车
+  - [x] 商品浏览
+  - [x] 购物车
   - [ ] 订单管理
   - [ ] 支付集成
 - 高级功能
@@ -100,6 +100,7 @@ tradehub/
 - `GET /api/cart/` - 获取购物车内容
 - `POST /api/cart/add/{product_id}/` - 添加商品到购物车
 - `POST /api/cart/remove/{product_id}/` - 从购物车移除商品
+- `POST /api/cart/clear/` - 清空购物车
 
 ### 订单管理
 

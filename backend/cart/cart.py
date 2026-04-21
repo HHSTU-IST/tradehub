@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 from django.conf import settings
-
 from shop.models import Product
 
 
@@ -67,7 +66,7 @@ class Cart:
 
     def clear(self):
         # remove cart from session
-        del self.session[settings.CART_SESSION_ID]
+        self.session.pop(settings.CART_SESSION_ID, None)
         self.save()
 
     def get_total_price(self):

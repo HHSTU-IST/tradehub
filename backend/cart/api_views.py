@@ -1,14 +1,12 @@
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from shop.models import Product
 
 from .cart import Cart
-from .serializers import (
-    CartAddProductSerializer,
-    CartRemoveProductSerializer,
-    CartSerializer,
-)
+from .serializers import CartAddProductSerializer
 
 
 @api_view(["GET"])
@@ -19,65 +17,63 @@ def cart_detail(request):
     items = []
 
     for item in cart:
+        image_url = None
+        if item["product"].image:
+            image_url = request.build_absolute_uri(item["product"].image.url)
+
         items.append(
             {
+                "id": item["product"].id,
                 "product_id": item["product"].id,
                 "name": item["product"].name,
+                "image": image_url,
                 "price": float(item["price"]),
                 "quantity": item["quantity"],
                 "total_price": float(item["total_price"]),
             }
         )
 
-    data = {"items": items, "total_price": float(cart.get_total_price())}
-
-    serializer = CartSerializer(data)
-    return Response(serializer.data)
+    return Response(
+        {
+            "items": items,
+            "total_price": float(cart.get_total_price()),
+            "total_quantity": len(cart),
+        }
+    )
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-def cart_add(request):
+def cart_add(request, product_id):
     """添加商品到购物车"""
     cart = Cart(request)
     serializer = CartAddProductSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    quantity = serializer.validated_data["quantity"]
+    override = serializer.validated_data["override"]
 
-    if serializer.is_valid():
-        product_id = serializer.validated_data["product_id"]
-        quantity = serializer.validated_data["quantity"]
-        override = serializer.validated_data["override"]
+    try:
+        product = Product.objects.get(id=product_id, available=True)
+    except Product.DoesNotExist as exc:
+        raise NotFound("Product not found.") from exc
 
-        try:
-            from shop.models import Product
-
-            product = Product.objects.get(id=product_id, available=True)
-            cart.add(product, quantity, override)
-            return Response(
-                {"message": "Product added to cart"}, status=status.HTTP_200_OK
-            )
-        except Product.DoesNotExist:
-            return Response(
-                {"error": "Product not found"}, status=status.HTTP_404_NOT_FOUND
-            )
-
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    cart.add(product=product, quantity=quantity, override_quantity=override)
+    return Response({"message": "Product added to cart"}, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-def cart_remove(request):
+def cart_remove(request, product_id):
     """从购物车移除商品"""
     cart = Cart(request)
-    serializer = CartRemoveProductSerializer(data=request.data)
 
-    if serializer.is_valid():
-        product_id = serializer.validated_data["product_id"]
-        cart.remove(product_id)
-        return Response(
-            {"message": "Product removed from cart"}, status=status.HTTP_200_OK
-        )
+    try:
+        product = Product.objects.get(id=product_id)
+    except Product.DoesNotExist as exc:
+        raise NotFound("Product not found.") from exc
 
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    cart.remove(product)
+    return Response({"message": "Product removed from cart"}, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])

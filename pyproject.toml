@@ -67,7 +67,16 @@ extend-select = [
   "UP"
 ]
 fixable = ["ALL"]
-ignore = ["EM101", "EM102", "ISC001", "E501", "RUF001", "RUF002", "RUF003"]
+ignore = [
+  "EM101",
+  "EM102",
+  "ISC001",
+  "E501",
+  "RUF001",
+  "RUF002",
+  "RUF003",
+  "S101"
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

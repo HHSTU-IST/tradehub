@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 
 class CartAddProductSerializer(serializers.Serializer):
-    product_id = serializers.IntegerField()
+    product_id = serializers.IntegerField(required=False)
     quantity = serializers.IntegerField(min_value=1, default=1)
     override = serializers.BooleanField(default=False)
 
