@@ -9,6 +9,7 @@
           <nav class="flex space-x-4">
             <router-link to="/" class="text-gray-600 hover:text-gray-900">Products</router-link>
             <router-link to="/cart" class="text-gray-600 hover:text-gray-900">Cart</router-link>
+            <router-link to="/orders" class="text-gray-600 hover:text-gray-900">Orders</router-link>
             <router-link to="/register" class="text-gray-600 hover:text-gray-900">Register</router-link>
           </nav>
         </div>

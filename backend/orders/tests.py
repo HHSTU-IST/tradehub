@@ -1,3 +1,110 @@
+from django.conf import settings
 from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
+from shop.models import Category, Product
 
-# Create your tests here.
+from orders.models import Order, OrderItem
+
+
+class OrderApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.category = Category.objects.create(name="Electronics", slug="electronics")
+        self.product = Product.objects.create(
+            category=self.category,
+            name="Keyboard",
+            slug="keyboard",
+            price="99.00",
+            available=True,
+        )
+        self.other_product = Product.objects.create(
+            category=self.category,
+            name="Mouse",
+            slug="mouse",
+            price="49.00",
+            available=True,
+        )
+        self.order_payload = {
+            "first_name": "John",
+            "last_name": "Doe",
+            "email": "john@example.com",
+            "address": "123 Main St",
+            "postal_code": "12345",
+            "city": "New York",
+        }
+
+    def _set_cart(self, items):
+        session = self.client.session
+        session[settings.CART_SESSION_ID] = items
+        session.save()
+
+    def test_create_order_successfully(self):
+        self._set_cart({str(self.product.id): {"quantity": 2, "price": "99.00"}})
+
+        response = self.client.post(
+            "/api/orders/create/", self.order_payload, format="json"
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Order.objects.count() == 1
+        order = Order.objects.first()
+        assert order is not None
+        assert order.email == "john@example.com"
+        assert order.items.count() == 1
+        item = order.items.first()
+        assert item is not None
+        assert item.product_id == self.product.id
+        assert item.quantity == 2
+        assert float(order.get_total_cost()) == 198.0
+
+        session = self.client.session
+        assert settings.CART_SESSION_ID not in session
+
+    def test_create_order_with_empty_cart_returns_400(self):
+        response = self.client.post(
+            "/api/orders/create/", self.order_payload, format="json"
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Cart is empty."
+        assert Order.objects.count() == 0
+
+    def test_list_and_detail_orders(self):
+        order = Order.objects.create(**self.order_payload)
+        OrderItem.objects.create(
+            order=order, product=self.product, price="99.00", quantity=1
+        )
+        OrderItem.objects.create(
+            order=order, product=self.other_product, price="49.00", quantity=2
+        )
+
+        list_response = self.client.get("/api/orders/")
+        assert list_response.status_code == status.HTTP_200_OK
+        assert len(list_response.data) == 1
+        assert list_response.data[0]["id"] == order.id
+        assert float(list_response.data[0]["total_cost"]) == 197.0
+        assert len(list_response.data[0]["items"]) == 2
+
+        detail_response = self.client.get(f"/api/orders/{order.id}/")
+        assert detail_response.status_code == status.HTTP_200_OK
+        assert detail_response.data["id"] == order.id
+        assert len(detail_response.data["items"]) == 2
+        assert detail_response.data["items"][0]["product_name"] in {"Keyboard", "Mouse"}
+
+    def test_filter_orders_by_email(self):
+        first_order = Order.objects.create(**self.order_payload)
+        second_order = Order.objects.create(
+            first_name="Alice",
+            last_name="Lee",
+            email="alice@example.com",
+            address="Road 1",
+            postal_code="20000",
+            city="Shanghai",
+        )
+        assert first_order.id != second_order.id
+
+        response = self.client.get("/api/orders/?email=alice@example.com")
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data) == 1
+        assert response.data[0]["email"] == "alice@example.com"

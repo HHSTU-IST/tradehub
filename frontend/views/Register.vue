@@ -7,81 +7,48 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-          <input
-            v-model="form.first_name"
-            type="text"
-            class="w-full border rounded px-3 py-2"
-            autocomplete="given-name"
-          />
+          <input v-model="form.first_name" type="text" class="w-full border rounded px-3 py-2"
+            autocomplete="given-name" />
         </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-          <input
-            v-model="form.last_name"
-            type="text"
-            class="w-full border rounded px-3 py-2"
-            autocomplete="family-name"
-          />
+          <input v-model="form.last_name" type="text" class="w-full border rounded px-3 py-2"
+            autocomplete="family-name" />
         </div>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
-        <input
-          v-model="form.username"
-          type="text"
-          required
-          class="w-full border rounded px-3 py-2"
-          autocomplete="username"
-        />
+        <input v-model="form.username" type="text" required class="w-full border rounded px-3 py-2"
+          autocomplete="username" />
         <p v-if="errors.username" class="text-red-600 text-sm mt-1">{{ errors.username }}</p>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-        <input
-          v-model="form.email"
-          type="email"
-          required
-          class="w-full border rounded px-3 py-2"
-          autocomplete="email"
-        />
+        <input v-model="form.email" type="email" required class="w-full border rounded px-3 py-2"
+          autocomplete="email" />
         <p v-if="errors.email" class="text-red-600 text-sm mt-1">{{ errors.email }}</p>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
-        <input
-          v-model="form.password"
-          type="password"
-          required
-          minlength="8"
-          class="w-full border rounded px-3 py-2"
-          autocomplete="new-password"
-        />
+        <input v-model="form.password" type="password" required minlength="8" class="w-full border rounded px-3 py-2"
+          autocomplete="new-password" />
         <p v-if="errors.password" class="text-red-600 text-sm mt-1">{{ errors.password }}</p>
       </div>
 
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
-        <input
-          v-model="confirmPassword"
-          type="password"
-          required
-          minlength="8"
-          class="w-full border rounded px-3 py-2"
-          autocomplete="new-password"
-        />
+        <input v-model="confirmPassword" type="password" required minlength="8" class="w-full border rounded px-3 py-2"
+          autocomplete="new-password" />
       </div>
 
       <p v-if="formError" class="text-red-600 text-sm">{{ formError }}</p>
       <p v-if="successMessage" class="text-green-700 text-sm">{{ successMessage }}</p>
 
-      <button
-        type="submit"
-        :disabled="submitting"
-        class="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700 disabled:opacity-50"
-      >
+      <button type="submit" :disabled="submitting"
+        class="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700 disabled:opacity-50">
         {{ submitting ? 'Registering...' : 'Register' }}
       </button>
     </form>

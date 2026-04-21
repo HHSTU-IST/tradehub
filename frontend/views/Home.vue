@@ -10,10 +10,7 @@
         <p class="text-gray-600 mb-4">{{ product.description }}</p>
         <div class="flex justify-between items-center">
           <span class="text-xl font-bold text-blue-600">${{ product.price }}</span>
-          <button
-            @click="addToCart(product)"
-            class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-          >
+          <button @click="addToCart(product)" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
             Add to Cart
           </button>
         </div>

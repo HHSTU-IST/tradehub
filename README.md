@@ -26,7 +26,7 @@
   - [x] 多用户注册
   - [x] 商品浏览
   - [x] 购物车
-  - [ ] 订单管理
+  - [x] 订单管理
   - [ ] 支付集成
 - 高级功能
   - [ ] 商品评论
@@ -105,6 +105,8 @@ tradehub/
 ### 订单管理
 
 - `POST /api/orders/create/` - 创建订单
+- `GET /api/orders/` - 获取订单列表（支持 `email` 查询参数）
+- `GET /api/orders/{order_id}/` - 获取订单详情
 
 ### 用户认证
 
