@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import Order, OrderItem, OrderStatusHistory
+from .models import (
+    Order,
+    OrderItem,
+    OrderStatusHistory,
+    ReturnRequest,
+    ReturnStatusHistory,
+)
 
 
 class OrderItemInline(admin.TabularInline):
@@ -14,6 +20,22 @@ class OrderStatusHistoryInline(admin.TabularInline):
     can_delete = False
     readonly_fields = ["status", "note", "created"]
     fields = ["status", "note", "created"]
+
+
+class ReturnStatusHistoryInline(admin.TabularInline):
+    model = ReturnStatusHistory
+    extra = 0
+    can_delete = False
+    readonly_fields = ["status", "note", "created"]
+    fields = ["status", "note", "created"]
+
+
+class ReturnRequestInline(admin.TabularInline):
+    model = ReturnRequest
+    extra = 0
+    can_delete = False
+    readonly_fields = ["reason", "details", "status", "status_note", "requested_at", "updated"]
+    fields = ["reason", "details", "status", "status_note", "requested_at", "updated"]
 
 
 @admin.register(Order)
@@ -32,4 +54,12 @@ class OrderAdmin(admin.ModelAdmin):
         "updated",
     ]
     list_filter = ["status", "paid", "created", "updated"]
-    inlines = [OrderItemInline, OrderStatusHistoryInline]
+    inlines = [OrderItemInline, OrderStatusHistoryInline, ReturnRequestInline]
+
+
+@admin.register(ReturnRequest)
+class ReturnRequestAdmin(admin.ModelAdmin):
+    list_display = ["id", "order", "status", "reason", "requested_at", "updated"]
+    list_filter = ["status", "requested_at", "updated"]
+    search_fields = ["order__email", "reason", "details"]
+    inlines = [ReturnStatusHistoryInline]

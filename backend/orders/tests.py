@@ -4,7 +4,13 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from shop.models import Category, Product
 
-from orders.models import Order, OrderItem, OrderStatusHistory
+from orders.models import (
+    Order,
+    OrderItem,
+    OrderStatusHistory,
+    ReturnRequest,
+    ReturnStatusHistory,
+)
 
 
 class OrderApiTests(TestCase):
@@ -38,6 +44,16 @@ class OrderApiTests(TestCase):
         session = self.client.session
         session[settings.CART_SESSION_ID] = items
         session.save()
+
+    def _create_delivered_order(self):
+        order = Order.objects.create(
+            **self.order_payload, status=Order.STATUS_DELIVERED, paid=True
+        )
+        OrderItem.objects.create(order=order, product=self.product, price="99.00", quantity=1)
+        OrderStatusHistory.objects.create(
+            order=order, status=Order.STATUS_DELIVERED, note="Delivered"
+        )
+        return order
 
     def test_create_order_successfully(self):
         self._set_cart({str(self.product.id): {"quantity": 2, "price": "99.00"}})
@@ -169,5 +185,134 @@ class OrderApiTests(TestCase):
             format="json",
         )
 
+        assert invalid_response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "status" in invalid_response.data
+
+    def test_create_return_request_success(self):
+        order = self._create_delivered_order()
+        response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Damaged package", "details": "Box was broken."},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["status"] == ReturnRequest.STATUS_REQUESTED
+        assert response.data["order_id"] == order.id
+        assert ReturnRequest.objects.count() == 1
+        assert ReturnStatusHistory.objects.count() == 1
+        assert ReturnStatusHistory.objects.first().status == ReturnRequest.STATUS_REQUESTED
+
+        tracking_response = self.client.get(f"/api/orders/{order.id}/tracking/")
+        assert tracking_response.status_code == status.HTTP_200_OK
+        assert len(tracking_response.data["return_requests"]) == 1
+
+    def test_create_return_request_reject_non_delivered_order(self):
+        order = Order.objects.create(**self.order_payload, status=Order.STATUS_SHIPPED)
+        OrderItem.objects.create(order=order, product=self.product, price="99.00", quantity=1)
+
+        response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "No need", "details": ""},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["detail"] == "Returns can only be requested for delivered orders."
+        )
+
+    def test_create_return_request_reject_when_active_exists(self):
+        order = self._create_delivered_order()
+        first_response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Wrong color", "details": ""},
+            format="json",
+        )
+        assert first_response.status_code == status.HTTP_201_CREATED
+
+        second_response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Another reason", "details": ""},
+            format="json",
+        )
+        assert second_response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            second_response.data["detail"]
+            == "There is already an active return request for this order."
+        )
+
+    def test_list_returns_by_order_and_email(self):
+        delivered_order = self._create_delivered_order()
+        other_order = Order.objects.create(
+            first_name="Alice",
+            last_name="Lee",
+            email="alice@example.com",
+            address="Road 1",
+            postal_code="20000",
+            city="Shanghai",
+            status=Order.STATUS_DELIVERED,
+            paid=True,
+        )
+        OrderItem.objects.create(
+            order=other_order, product=self.other_product, price="49.00", quantity=1
+        )
+
+        self.client.post(
+            f"/api/orders/{delivered_order.id}/returns/",
+            {"reason": "Package opened", "details": ""},
+            format="json",
+        )
+        self.client.post(
+            f"/api/orders/{other_order.id}/returns/",
+            {"reason": "Not as expected", "details": ""},
+            format="json",
+        )
+
+        by_order_response = self.client.get(f"/api/orders/{delivered_order.id}/returns/")
+        assert by_order_response.status_code == status.HTTP_200_OK
+        assert len(by_order_response.data) == 1
+        assert by_order_response.data[0]["order_id"] == delivered_order.id
+
+        by_email_response = self.client.get("/api/orders/returns/?email=alice@example.com")
+        assert by_email_response.status_code == status.HTTP_200_OK
+        assert len(by_email_response.data) == 1
+        assert by_email_response.data[0]["order_id"] == other_order.id
+
+    def test_update_return_status(self):
+        order = self._create_delivered_order()
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Damaged package", "details": "Outer shell cracked."},
+            format="json",
+        )
+        return_id = create_response.data["id"]
+
+        update_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_APPROVED, "note": "Approved by support"},
+            format="json",
+        )
+        assert update_response.status_code == status.HTTP_200_OK
+        assert update_response.data["status"] == ReturnRequest.STATUS_APPROVED
+        assert update_response.data["status_note"] == "Approved by support"
+
+        return_request = ReturnRequest.objects.get(id=return_id)
+        assert return_request.status == ReturnRequest.STATUS_APPROVED
+        assert return_request.status_history.count() == 2
+        assert return_request.status_history.last().status == ReturnRequest.STATUS_APPROVED
+
+    def test_update_return_status_reject_invalid_transition(self):
+        order = self._create_delivered_order()
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Size mismatch", "details": ""},
+            format="json",
+        )
+        return_id = create_response.data["id"]
+
+        invalid_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_COMPLETED, "note": "Skip receiving"},
+            format="json",
+        )
         assert invalid_response.status_code == status.HTTP_400_BAD_REQUEST
         assert "status" in invalid_response.data

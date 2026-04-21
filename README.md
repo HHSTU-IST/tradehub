@@ -1,4 +1,4 @@
-# Trade Hub - 前后端分离的电商项目
+# TradeHub
 
 这是一个现代化的电商项目，采用前后端分离架构。
 
@@ -33,9 +33,11 @@
 - 订单管理
   - [x] 购物车
   - [x] 订单状态跟踪
+  - [x] 退货
 - 支付管理
   - [ ] 微信支付
   - [ ] 支付宝支付
+  - [ ] 退款
 
 ## 🚀 快速开始
 
@@ -124,6 +126,11 @@ tradehub/
 - `GET /api/orders/{order_id}/` - 获取订单详情
 - `GET /api/orders/{order_id}/tracking/` - 获取订单状态时间线
 - `POST /api/orders/{order_id}/status/` - 更新订单状态（按流程流转）
+- `GET /api/orders/{order_id}/returns/` - 获取订单退货申请列表
+- `POST /api/orders/{order_id}/returns/` - 提交退货申请（仅已送达订单）
+- `GET /api/orders/returns/` - 获取退货申请列表（支持 `email`、`order_id` 查询参数）
+- `GET /api/orders/returns/{return_id}/` - 获取退货申请详情
+- `POST /api/orders/returns/{return_id}/status/` - 更新退货申请状态（按流程流转）
 
 ### 用户认证
 

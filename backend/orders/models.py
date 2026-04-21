@@ -88,3 +88,75 @@ class OrderStatusHistory(models.Model):
 
     def __str__(self):
         return f"Order {self.order_id} - {self.status}"
+
+
+class ReturnRequest(models.Model):
+    STATUS_REQUESTED = "requested"
+    STATUS_APPROVED = "approved"
+    STATUS_REJECTED = "rejected"
+    STATUS_RECEIVED = "received"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+
+    STATUS_CHOICES = [
+        (STATUS_REQUESTED, "Requested"),
+        (STATUS_APPROVED, "Approved"),
+        (STATUS_REJECTED, "Rejected"),
+        (STATUS_RECEIVED, "Received"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+
+    STATUS_TRANSITIONS = {
+        STATUS_REQUESTED: (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED),
+        STATUS_APPROVED: (STATUS_RECEIVED, STATUS_CANCELLED),
+        STATUS_RECEIVED: (STATUS_COMPLETED,),
+        STATUS_REJECTED: (),
+        STATUS_COMPLETED: (),
+        STATUS_CANCELLED: (),
+    }
+
+    ACTIVE_STATUSES = {STATUS_REQUESTED, STATUS_APPROVED, STATUS_RECEIVED}
+
+    order = models.ForeignKey(
+        Order, related_name="return_requests", on_delete=models.CASCADE
+    )
+    reason = models.CharField(max_length=255)
+    details = models.TextField(blank=True, default="")
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default=STATUS_REQUESTED
+    )
+    status_note = models.CharField(max_length=255, blank=True, default="")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-requested_at"]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["-requested_at"]),
+        ]
+
+    def __str__(self):
+        return f"ReturnRequest {self.id} for Order {self.order_id}"
+
+    def get_available_next_statuses(self):
+        return self.STATUS_TRANSITIONS.get(self.status, ())
+
+    def can_transition_to(self, new_status):
+        return new_status in self.get_available_next_statuses()
+
+
+class ReturnStatusHistory(models.Model):
+    return_request = models.ForeignKey(
+        ReturnRequest, related_name="status_history", on_delete=models.CASCADE
+    )
+    status = models.CharField(max_length=20, choices=ReturnRequest.STATUS_CHOICES)
+    note = models.CharField(max_length=255, blank=True, default="")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created"]
+
+    def __str__(self):
+        return f"Return {self.return_request_id} - {self.status}"

@@ -7,7 +7,15 @@ app_name = "orders"
 urlpatterns = [
     path("", api_views.order_list, name="order_list"),
     path("create/", api_views.order_create, name="order_create"),
+    path("returns/", api_views.return_list, name="return_list"),
+    path("returns/<int:return_id>/", api_views.return_detail, name="return_detail"),
+    path(
+        "returns/<int:return_id>/status/",
+        api_views.return_update_status,
+        name="return_update_status",
+    ),
     path("<int:order_id>/", api_views.order_detail, name="order_detail"),
     path("<int:order_id>/tracking/", api_views.order_tracking, name="order_tracking"),
     path("<int:order_id>/status/", api_views.order_update_status, name="order_update_status"),
+    path("<int:order_id>/returns/", api_views.order_returns, name="order_returns"),
 ]

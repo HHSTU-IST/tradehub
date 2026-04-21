@@ -50,7 +50,7 @@
           </div>
 
           <div v-if="order.available_next_statuses.length > 0" class="space-y-2 rounded border border-gray-200 p-3">
-            <p class="text-sm font-semibold">Update Status</p>
+            <p class="text-sm font-semibold">Update Order Status</p>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <select v-model="selectedStatuses[order.id]" class="border rounded px-3 py-2 text-sm">
                 <option v-for="option in order.available_next_statuses" :key="option.value" :value="option.value">
@@ -61,13 +61,78 @@
                 class="border rounded px-3 py-2 text-sm sm:col-span-2">
             </div>
             <button @click="updateOrderStatus(order.id)"
-              :disabled="updatingStatusOrderId === order.id || !selectedStatuses[order.id]"
+              :disabled="updatingOrderStatusId === order.id || !selectedStatuses[order.id]"
               class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm">
-              {{ updatingStatusOrderId === order.id ? 'Updating...' : 'Update Status' }}
+              {{ updatingOrderStatusId === order.id ? 'Updating...' : 'Update Status' }}
             </button>
           </div>
 
-          <p v-if="statusErrors[order.id]" class="text-sm text-red-600">{{ statusErrors[order.id] }}</p>
+          <p v-if="orderStatusErrors[order.id]" class="text-sm text-red-600">{{ orderStatusErrors[order.id] }}</p>
+
+          <div class="space-y-2 rounded border border-gray-200 p-3">
+            <p class="text-sm font-semibold">Return Management</p>
+            <form v-if="canRequestReturn(order)" class="space-y-2" @submit.prevent="submitReturnRequest(order.id)">
+              <input v-model="returnReasons[order.id]" type="text" required maxlength="255"
+                placeholder="Return reason (required)"
+                class="w-full border rounded px-3 py-2 text-sm">
+              <textarea v-model="returnDetails[order.id]" rows="3" maxlength="2000"
+                placeholder="Return details (optional)"
+                class="w-full border rounded px-3 py-2 text-sm"></textarea>
+              <button
+                :disabled="submittingReturnOrderId === order.id"
+                class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm"
+              >
+                {{ submittingReturnOrderId === order.id ? 'Submitting...' : 'Request Return' }}
+              </button>
+            </form>
+            <p v-else-if="order.status !== 'delivered'" class="text-xs text-gray-600">
+              Returns can only be requested after the order is delivered.
+            </p>
+            <p v-else class="text-xs text-gray-600">
+              There is an active return request for this order.
+            </p>
+            <p v-if="returnCreateErrors[order.id]" class="text-sm text-red-600">{{ returnCreateErrors[order.id] }}</p>
+          </div>
+
+          <div v-if="order.return_requests.length > 0" class="space-y-3">
+            <p class="text-sm font-semibold">Return Requests</p>
+            <article v-for="request in order.return_requests" :key="request.id" class="rounded border border-gray-200 p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <p class="font-medium">Return #{{ request.id }}</p>
+                <p class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium" :class="returnStatusBadgeClass(request.status)">
+                  {{ request.status_display }}
+                </p>
+              </div>
+              <p class="text-sm"><span class="font-medium">Reason:</span> {{ request.reason }}</p>
+              <p v-if="request.details" class="text-sm text-gray-700">{{ request.details }}</p>
+              <p class="text-xs text-gray-500">Requested: {{ formatDate(request.requested_at) }}</p>
+
+              <ol class="space-y-1">
+                <li v-for="event in request.status_history" :key="event.id" class="text-xs text-gray-700">
+                  {{ formatDate(event.created) }} · {{ event.status_display }}<span v-if="event.note"> · {{ event.note }}</span>
+                </li>
+              </ol>
+
+              <div v-if="request.available_next_statuses.length > 0" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select v-model="selectedReturnStatuses[request.id]" class="border rounded px-3 py-2 text-sm">
+                  <option v-for="option in request.available_next_statuses" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                  </option>
+                </select>
+                <input v-model="returnStatusNotes[request.id]" type="text" placeholder="Return note (optional)"
+                  class="border rounded px-3 py-2 text-sm sm:col-span-2">
+                <button
+                  @click="updateReturnStatus(order.id, request.id)"
+                  :disabled="updatingReturnRequestId === request.id || !selectedReturnStatuses[request.id]"
+                  class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm sm:col-span-3"
+                >
+                  {{ updatingReturnRequestId === request.id ? 'Updating...' : 'Update Return Status' }}
+                </button>
+              </div>
+
+              <p v-if="returnStatusErrors[request.id]" class="text-sm text-red-600">{{ returnStatusErrors[request.id] }}</p>
+            </article>
+          </div>
 
           <div v-for="item in order.items" :key="item.id" class="flex justify-between text-sm">
             <span>{{ item.product_name }} x {{ item.quantity }}</span>
@@ -91,7 +156,7 @@ interface OrderItem {
   total_price: number
 }
 
-interface OrderStatusHistory {
+interface StatusHistory {
   id: number
   status: string
   status_display: string
@@ -99,9 +164,23 @@ interface OrderStatusHistory {
   created: string
 }
 
-interface OrderStatusOption {
+interface StatusOption {
   value: string
   label: string
+}
+
+interface ReturnRequest {
+  id: number
+  order_id: number
+  reason: string
+  details: string
+  status: string
+  status_display: string
+  status_note: string
+  requested_at: string
+  updated: string
+  available_next_statuses: StatusOption[]
+  status_history: StatusHistory[]
 }
 
 interface Order {
@@ -111,21 +190,35 @@ interface Order {
   status: string
   status_display: string
   status_note: string
-  available_next_statuses: OrderStatusOption[]
+  available_next_statuses: StatusOption[]
   created: string
   total_cost: number
   items: OrderItem[]
-  status_history: OrderStatusHistory[]
+  status_history: StatusHistory[]
+  return_requests: ReturnRequest[]
 }
+
+const ACTIVE_RETURN_STATUSES = ['requested', 'approved', 'received']
 
 const loading = ref(false)
 const orders = ref<Order[]>([])
 const emailFilter = ref('')
 const selectedOrderId = ref<number | null>(null)
+
 const selectedStatuses = ref<Record<number, string>>({})
 const statusNotes = ref<Record<number, string>>({})
-const statusErrors = ref<Record<number, string>>({})
-const updatingStatusOrderId = ref<number | null>(null)
+const orderStatusErrors = ref<Record<number, string>>({})
+const updatingOrderStatusId = ref<number | null>(null)
+
+const returnReasons = ref<Record<number, string>>({})
+const returnDetails = ref<Record<number, string>>({})
+const returnCreateErrors = ref<Record<number, string>>({})
+const submittingReturnOrderId = ref<number | null>(null)
+
+const selectedReturnStatuses = ref<Record<number, string>>({})
+const returnStatusNotes = ref<Record<number, string>>({})
+const returnStatusErrors = ref<Record<number, string>>({})
+const updatingReturnRequestId = ref<number | null>(null)
 
 const statusBadgeClass = (status: string) => {
   switch (status) {
@@ -146,13 +239,53 @@ const statusBadgeClass = (status: string) => {
   }
 }
 
-const initializeStatusControls = (order: Order) => {
+const returnStatusBadgeClass = (status: string) => {
+  switch (status) {
+    case 'requested':
+      return 'bg-yellow-100 text-yellow-800'
+    case 'approved':
+      return 'bg-blue-100 text-blue-700'
+    case 'received':
+      return 'bg-purple-100 text-purple-700'
+    case 'completed':
+      return 'bg-green-100 text-green-700'
+    case 'rejected':
+      return 'bg-red-100 text-red-700'
+    case 'cancelled':
+      return 'bg-gray-100 text-gray-700'
+    default:
+      return 'bg-gray-100 text-gray-700'
+  }
+}
+
+const initializeControls = (order: Order) => {
   if (!(order.id in selectedStatuses.value)) {
     selectedStatuses.value[order.id] = order.available_next_statuses[0]?.value || ''
   }
   if (!(order.id in statusNotes.value)) {
     statusNotes.value[order.id] = order.status_note || ''
   }
+  if (!(order.id in returnReasons.value)) {
+    returnReasons.value[order.id] = ''
+  }
+  if (!(order.id in returnDetails.value)) {
+    returnDetails.value[order.id] = ''
+  }
+  order.return_requests.forEach((request) => {
+    if (!(request.id in selectedReturnStatuses.value)) {
+      selectedReturnStatuses.value[request.id] = request.available_next_statuses[0]?.value || ''
+    }
+    if (!(request.id in returnStatusNotes.value)) {
+      returnStatusNotes.value[request.id] = request.status_note || ''
+    }
+  })
+}
+
+const canRequestReturn = (order: Order) => {
+  if (order.status !== 'delivered') {
+    return false
+  }
+  return !order.return_requests.some((request) => ACTIVE_RETURN_STATUSES.includes(request.status))
 }
 
 const loadOrders = async () => {
@@ -161,7 +294,7 @@ const loadOrders = async () => {
     const query = emailFilter.value ? `?email=${encodeURIComponent(emailFilter.value)}` : ''
     const response = await api.get(`/orders/${query}`)
     orders.value = response.data
-    orders.value.forEach(initializeStatusControls)
+    orders.value.forEach(initializeControls)
     if (selectedOrderId.value && !orders.value.some((order) => order.id === selectedOrderId.value)) {
       selectedOrderId.value = null
     }
@@ -173,6 +306,15 @@ const loadOrders = async () => {
   }
 }
 
+const refreshOrder = async (orderId: number) => {
+  const response = await api.get(`/orders/${orderId}/tracking/`)
+  const index = orders.value.findIndex((order) => order.id === orderId)
+  if (index !== -1) {
+    orders.value[index] = response.data
+    initializeControls(orders.value[index])
+  }
+}
+
 const toggleOrderDetail = async (orderId: number) => {
   if (selectedOrderId.value === orderId) {
     selectedOrderId.value = null
@@ -180,12 +322,7 @@ const toggleOrderDetail = async (orderId: number) => {
   }
 
   try {
-    const response = await api.get(`/orders/${orderId}/tracking/`)
-    const index = orders.value.findIndex((order) => order.id === orderId)
-    if (index !== -1) {
-      orders.value[index] = response.data
-      initializeStatusControls(orders.value[index])
-    }
+    await refreshOrder(orderId)
     selectedOrderId.value = orderId
   } catch (error) {
     console.error('Failed to load order detail:', error)
@@ -198,26 +335,67 @@ const updateOrderStatus = async (orderId: number) => {
     return
   }
 
-  updatingStatusOrderId.value = orderId
-  statusErrors.value[orderId] = ''
+  updatingOrderStatusId.value = orderId
+  orderStatusErrors.value[orderId] = ''
   try {
-    const response = await api.post(`/orders/${orderId}/status/`, {
+    await api.post(`/orders/${orderId}/status/`, {
       status,
       note: statusNotes.value[orderId] || '',
     })
-
-    const index = orders.value.findIndex((order) => order.id === orderId)
-    if (index !== -1) {
-      orders.value[index] = response.data
-      initializeStatusControls(orders.value[index])
-      selectedStatuses.value[orderId] = orders.value[index].available_next_statuses[0]?.value || ''
-    }
+    await refreshOrder(orderId)
+    selectedStatuses.value[orderId] = orders.value.find((order) => order.id === orderId)?.available_next_statuses[0]?.value || ''
   } catch (error: any) {
-    statusErrors.value[orderId] =
+    orderStatusErrors.value[orderId] =
       error?.response?.data?.status?.[0] || error?.response?.data?.detail || 'Failed to update status.'
     console.error('Failed to update order status:', error)
   } finally {
-    updatingStatusOrderId.value = null
+    updatingOrderStatusId.value = null
+  }
+}
+
+const submitReturnRequest = async (orderId: number) => {
+  submittingReturnOrderId.value = orderId
+  returnCreateErrors.value[orderId] = ''
+  try {
+    await api.post(`/orders/${orderId}/returns/`, {
+      reason: returnReasons.value[orderId] || '',
+      details: returnDetails.value[orderId] || '',
+    })
+    returnReasons.value[orderId] = ''
+    returnDetails.value[orderId] = ''
+    await refreshOrder(orderId)
+  } catch (error: any) {
+    returnCreateErrors.value[orderId] =
+      error?.response?.data?.reason?.[0] || error?.response?.data?.detail || 'Failed to request return.'
+    console.error('Failed to request return:', error)
+  } finally {
+    submittingReturnOrderId.value = null
+  }
+}
+
+const updateReturnStatus = async (orderId: number, returnRequestId: number) => {
+  const status = selectedReturnStatuses.value[returnRequestId]
+  if (!status) {
+    return
+  }
+
+  updatingReturnRequestId.value = returnRequestId
+  returnStatusErrors.value[returnRequestId] = ''
+  try {
+    await api.post(`/orders/returns/${returnRequestId}/status/`, {
+      status,
+      note: returnStatusNotes.value[returnRequestId] || '',
+    })
+    await refreshOrder(orderId)
+    const order = orders.value.find((entry) => entry.id === orderId)
+    const request = order?.return_requests.find((entry) => entry.id === returnRequestId)
+    selectedReturnStatuses.value[returnRequestId] = request?.available_next_statuses[0]?.value || ''
+  } catch (error: any) {
+    returnStatusErrors.value[returnRequestId] =
+      error?.response?.data?.status?.[0] || error?.response?.data?.detail || 'Failed to update return status.'
+    console.error('Failed to update return status:', error)
+  } finally {
+    updatingReturnRequestId.value = null
   }
 }
 
