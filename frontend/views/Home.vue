@@ -64,17 +64,29 @@
         :key="product.id"
         class="rounded-lg bg-white p-6 shadow"
       >
-        <img
-          :src="product.image || fallbackImage"
-          :alt="product.name"
-          class="mb-4 h-48 w-full rounded object-cover"
-        >
+        <router-link :to="`/products/${product.id}`" class="block">
+          <img
+            :src="product.image || fallbackImage"
+            :alt="product.name"
+            class="mb-4 h-48 w-full rounded object-cover"
+          >
+        </router-link>
         <p class="text-sm text-gray-500">{{ product.category_name }}</p>
-        <h3 class="mb-2 text-lg font-semibold">{{ product.name }}</h3>
+        <h3 class="mb-2 text-lg font-semibold">
+          <router-link :to="`/products/${product.id}`" class="hover:text-blue-700">
+            {{ product.name }}
+          </router-link>
+        </h3>
         <p class="mb-4 text-gray-600">{{ product.description }}</p>
         <div class="flex items-center justify-between gap-2">
           <span class="text-xl font-bold text-blue-600">${{ product.price.toFixed(2) }}</span>
           <div class="flex gap-2">
+            <router-link
+              :to="`/products/${product.id}`"
+              class="rounded border border-gray-300 px-3 py-2 text-gray-700 hover:bg-gray-50"
+            >
+              Details
+            </router-link>
             <button
               @click="toggleFavorite(product)"
               class="rounded border px-3 py-2 hover:bg-gray-50"

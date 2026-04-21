@@ -4,6 +4,7 @@ import Cart from '@/views/Cart.vue'
 import Register from '@/views/Register.vue'
 import Orders from '@/views/Orders.vue'
 import Favorites from '@/views/Favorites.vue'
+import ProductDetail from '@/views/ProductDetail.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -32,6 +33,11 @@ const router = createRouter({
             path: '/orders',
             name: 'Orders',
             component: Orders,
+        },
+        {
+            path: '/products/:id',
+            name: 'ProductDetail',
+            component: ProductDetail,
         },
     ],
 })

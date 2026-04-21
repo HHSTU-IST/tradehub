@@ -78,6 +78,9 @@ class ProductBrowseApiTests(TestCase):
         success_response = self.client.get(f"/api/products/{self.keyboard.id}/")
         assert success_response.status_code == status.HTTP_200_OK
         assert success_response.data["id"] == self.keyboard.id
+        assert success_response.data["name"] == "Mechanical Keyboard"
+        assert success_response.data["category_name"] == "Electronics"
+        assert float(success_response.data["price"]) == 199.0
 
         not_found_response = self.client.get(
             f"/api/products/{self.unavailable_product.id}/"

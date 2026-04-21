@@ -20,6 +20,12 @@
         <div class="flex justify-between items-center gap-2">
           <span class="text-xl font-bold text-blue-600">${{ item.price }}</span>
           <div class="flex gap-2">
+            <router-link
+              :to="`/products/${item.id}`"
+              class="border border-gray-300 text-gray-700 px-3 py-2 rounded hover:bg-gray-50"
+            >
+              Details
+            </router-link>
             <button @click="removeFavorite(item.id)" class="border border-red-400 text-red-600 px-3 py-2 rounded hover:bg-red-50">
               Remove
             </button>
