@@ -35,3 +35,14 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         password = validated_data.pop("password")
         return User.objects.create_user(password=password, **validated_data)
+
+
+class ScanLoginConfirmSerializer(serializers.Serializer):
+    session_id = serializers.UUIDField()
+    username = serializers.CharField(max_length=150)
+    password = serializers.CharField(write_only=True, min_length=1)
+
+
+class ScanLoginCompleteSerializer(serializers.Serializer):
+    session_id = serializers.UUIDField()
+    login_ticket = serializers.CharField(max_length=255)

@@ -5,6 +5,8 @@ import Register from '@/views/Register.vue'
 import Orders from '@/views/Orders.vue'
 import Favorites from '@/views/Favorites.vue'
 import ProductDetail from '@/views/ProductDetail.vue'
+import ScanLogin from '@/views/ScanLogin.vue'
+import ScanLoginConfirm from '@/views/ScanLoginConfirm.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -38,6 +40,16 @@ const router = createRouter({
             path: '/products/:id',
             name: 'ProductDetail',
             component: ProductDetail,
+        },
+        {
+            path: '/scan-login',
+            name: 'ScanLogin',
+            component: ScanLogin,
+        },
+        {
+            path: '/scan-login/confirm/:sessionId',
+            name: 'ScanLoginConfirm',
+            component: ScanLoginConfirm,
         },
     ],
 })

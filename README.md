@@ -24,7 +24,7 @@
 
 - 用户管理
   - [x] 多用户注册
-  - [ ] 扫描登录
+  - [x] 扫描登录
 - 商品管理
   - [x] 商品浏览
   - [x] 商品详情
@@ -34,9 +34,8 @@
   - [x] 购物车
   - [x] 订单状态跟踪
 - 支付管理
-  - [ ] 支付集成
-    - [ ] 微信支付
-    - [ ] 支付宝支付
+  - [ ] 微信支付
+  - [ ] 支付宝支付
 
 ## 🚀 快速开始
 
@@ -129,6 +128,10 @@ tradehub/
 ### 用户认证
 
 - `POST /api/auth/register/` - 用户注册（支持多个不同账号）
+- `POST /api/auth/scan-login/session/` - 创建扫码登录会话
+- `GET /api/auth/scan-login/status/{session_id}/` - 查询扫码登录状态
+- `POST /api/auth/scan-login/confirm/` - 移动端确认扫码（`username`、`password`）
+- `POST /api/auth/scan-login/complete/` - PC端完成登录（`session_id`、`login_ticket`）
 
 ## 🛠️ 开发指南
 
