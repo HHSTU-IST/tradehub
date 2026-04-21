@@ -6,7 +6,7 @@ from .models import Category, Product, ProductComment
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["id", "name", "slug"]
+        fields = ("id", "name", "slug")
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -17,7 +17,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = [
+        fields = (
             "id",
             "name",
             "slug",
@@ -32,7 +32,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "available",
             "created",
             "updated",
-        ]
+        )
 
     def get_image_url(self, obj):
         request = self.context.get("request")
@@ -52,14 +52,14 @@ class ProductCommentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductComment
-        fields = [
+        fields = (
             "id",
             "product_id",
             "author_name",
             "rating",
             "content",
             "created",
-        ]
+        )
 
 
 class ProductCommentCreateSerializer(serializers.Serializer):

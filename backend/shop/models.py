@@ -8,8 +8,8 @@ class Category(models.Model):
     slug = models.SlugField(max_length=200, unique=True)
 
     class Meta:
-        ordering = ["name"]
-        indexes = [models.Index(fields=["name"])]
+        ordering = ("name",)
+        indexes = (models.Index(fields=["name"]),)
         verbose_name = "category"
         verbose_name_plural = "categories"
 
@@ -34,12 +34,12 @@ class Product(models.Model):
     updated = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["name"]
-        indexes = [
+        ordering = ("name",)
+        indexes = (
             models.Index(fields=["id", "slug"]),
             models.Index(fields=["name"]),
             models.Index(fields=["-created"]),
-        ]
+        )
 
     def __str__(self):
         return self.name
@@ -62,8 +62,11 @@ class ProductComment(models.Model):
     updated = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["-created"]
-        indexes = [models.Index(fields=["-created"]), models.Index(fields=["is_public"])]
+        ordering = ("-created",)
+        indexes = (
+            models.Index(fields=["-created"]),
+            models.Index(fields=["is_public"]),
+        )
 
     def __str__(self):
         return f"{self.author_name} ({self.rating}) - {self.product.name}"

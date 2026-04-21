@@ -27,10 +27,10 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         )
     )
     serializer_class = ProductSerializer
-    filter_backends = [filters.SearchFilter, filters.OrderingFilter]
-    search_fields = ["name", "description"]
-    ordering_fields = ["price", "created", "name"]
-    ordering = ["name"]
+    filter_backends = (filters.SearchFilter, filters.OrderingFilter)
+    search_fields = ("name", "description")
+    ordering_fields = ("price", "created", "name")
+    ordering = ("name",)
 
     def get_queryset(self):
         queryset = super().get_queryset()

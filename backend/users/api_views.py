@@ -2,7 +2,6 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login
 from django.core.cache import cache
 from django.utils import timezone
@@ -121,7 +120,9 @@ def scan_login_status(request, session_id):
             "confirmed_at": _serialize_dt(payload["confirmed_at"]),
             "consumed_at": _serialize_dt(payload["consumed_at"]),
             "username": payload["username"],
-            "login_ticket": payload["login_ticket"] if payload["status"] == "confirmed" else None,
+            "login_ticket": payload["login_ticket"]
+            if payload["status"] == "confirmed"
+            else None,
         }
     )
 

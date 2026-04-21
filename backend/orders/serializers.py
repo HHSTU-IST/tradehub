@@ -16,14 +16,14 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderItem
-        fields = [
+        fields = (
             "id",
             "product_id",
             "product_name",
             "price",
             "quantity",
             "total_price",
-        ]
+        )
 
     def get_total_price(self, obj):
         return float(obj.get_cost())
@@ -32,7 +32,14 @@ class OrderItemSerializer(serializers.ModelSerializer):
 class OrderCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
-        fields = ["first_name", "last_name", "email", "address", "postal_code", "city"]
+        fields = (
+            "first_name",
+            "last_name",
+            "email",
+            "address",
+            "postal_code",
+            "city",
+        )
 
 
 class OrderStatusHistorySerializer(serializers.ModelSerializer):
@@ -40,7 +47,7 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderStatusHistory
-        fields = ["id", "status", "status_display", "note", "created"]
+        fields = ("id", "status", "status_display", "note", "created")
 
 
 class ReturnStatusHistorySerializer(serializers.ModelSerializer):
@@ -48,7 +55,7 @@ class ReturnStatusHistorySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ReturnStatusHistory
-        fields = ["id", "status", "status_display", "note", "created"]
+        fields = ("id", "status", "status_display", "note", "created")
 
 
 class ReturnRequestSerializer(serializers.ModelSerializer):
@@ -59,7 +66,7 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ReturnRequest
-        fields = [
+        fields = (
             "id",
             "order_id",
             "reason",
@@ -71,7 +78,7 @@ class ReturnRequestSerializer(serializers.ModelSerializer):
             "updated",
             "available_next_statuses",
             "status_history",
-        ]
+        )
 
     def get_available_next_statuses(self, obj):
         labels = dict(ReturnRequest.STATUS_CHOICES)
@@ -91,7 +98,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = [
+        fields = (
             "id",
             "first_name",
             "last_name",
@@ -110,7 +117,7 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "status_history",
             "return_requests",
             "total_cost",
-        ]
+        )
 
     def get_total_cost(self, obj):
         return float(obj.get_total_cost())

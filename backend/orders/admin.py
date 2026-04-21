@@ -11,36 +11,50 @@ from .models import (
 
 class OrderItemInline(admin.TabularInline):
     model = OrderItem
-    raw_id_fields = ["product"]
+    raw_id_fields = ("product",)
 
 
 class OrderStatusHistoryInline(admin.TabularInline):
     model = OrderStatusHistory
     extra = 0
     can_delete = False
-    readonly_fields = ["status", "note", "created"]
-    fields = ["status", "note", "created"]
+    readonly_fields = ("status", "note", "created")
+    fields = ("status", "note", "created")
 
 
 class ReturnStatusHistoryInline(admin.TabularInline):
     model = ReturnStatusHistory
     extra = 0
     can_delete = False
-    readonly_fields = ["status", "note", "created"]
-    fields = ["status", "note", "created"]
+    readonly_fields = ("status", "note", "created")
+    fields = ("status", "note", "created")
 
 
 class ReturnRequestInline(admin.TabularInline):
     model = ReturnRequest
     extra = 0
     can_delete = False
-    readonly_fields = ["reason", "details", "status", "status_note", "requested_at", "updated"]
-    fields = ["reason", "details", "status", "status_note", "requested_at", "updated"]
+    readonly_fields = (
+        "reason",
+        "details",
+        "status",
+        "status_note",
+        "requested_at",
+        "updated",
+    )
+    fields = (
+        "reason",
+        "details",
+        "status",
+        "status_note",
+        "requested_at",
+        "updated",
+    )
 
 
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = [
+    list_display = (
         "id",
         "first_name",
         "last_name",
@@ -52,14 +66,14 @@ class OrderAdmin(admin.ModelAdmin):
         "paid",
         "created",
         "updated",
-    ]
-    list_filter = ["status", "paid", "created", "updated"]
-    inlines = [OrderItemInline, OrderStatusHistoryInline, ReturnRequestInline]
+    )
+    list_filter = ("status", "paid", "created", "updated")
+    inlines = (OrderItemInline, OrderStatusHistoryInline, ReturnRequestInline)
 
 
 @admin.register(ReturnRequest)
 class ReturnRequestAdmin(admin.ModelAdmin):
-    list_display = ["id", "order", "status", "reason", "requested_at", "updated"]
-    list_filter = ["status", "requested_at", "updated"]
-    search_fields = ["order__email", "reason", "details"]
-    inlines = [ReturnStatusHistoryInline]
+    list_display = ("id", "order", "status", "reason", "requested_at", "updated")
+    list_filter = ("status", "requested_at", "updated")
+    search_fields = ("order__email", "reason", "details")
+    inlines = (ReturnStatusHistoryInline,)

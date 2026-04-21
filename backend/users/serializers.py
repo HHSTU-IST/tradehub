@@ -7,16 +7,12 @@ User = get_user_model()
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
+    email = serializers.EmailField(required=True)
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "password", "first_name", "last_name"]
-        read_only_fields = ["id"]
-        extra_kwargs = {
-            "email": {"required": True},
-            "first_name": {"required": False, "allow_blank": True},
-            "last_name": {"required": False, "allow_blank": True},
-        }
+        fields = ("id", "username", "email", "password", "first_name", "last_name")
+        read_only_fields = ("id",)
 
     def validate_username(self, value):
         if User.objects.filter(username__iexact=value).exists():

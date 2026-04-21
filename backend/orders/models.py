@@ -9,25 +9,27 @@ class Order(models.Model):
     STATUS_DELIVERED = "delivered"
     STATUS_CANCELLED = "cancelled"
 
-    STATUS_CHOICES = [
+    STATUS_CHOICES = (
         (STATUS_PENDING, "Pending"),
         (STATUS_PAID, "Paid"),
         (STATUS_PROCESSING, "Processing"),
         (STATUS_SHIPPED, "Shipped"),
         (STATUS_DELIVERED, "Delivered"),
         (STATUS_CANCELLED, "Cancelled"),
-    ]
+    )
 
-    STATUS_TRANSITIONS = {
-        STATUS_PENDING: (STATUS_PAID, STATUS_CANCELLED),
-        STATUS_PAID: (STATUS_PROCESSING, STATUS_CANCELLED),
-        STATUS_PROCESSING: (STATUS_SHIPPED, STATUS_CANCELLED),
-        STATUS_SHIPPED: (STATUS_DELIVERED,),
-        STATUS_DELIVERED: (),
-        STATUS_CANCELLED: (),
-    }
+    STATUS_TRANSITIONS = (
+        (STATUS_PENDING, (STATUS_PAID, STATUS_CANCELLED)),
+        (STATUS_PAID, (STATUS_PROCESSING, STATUS_CANCELLED)),
+        (STATUS_PROCESSING, (STATUS_SHIPPED, STATUS_CANCELLED)),
+        (STATUS_SHIPPED, (STATUS_DELIVERED,)),
+        (STATUS_DELIVERED, ()),
+        (STATUS_CANCELLED, ()),
+    )
 
-    PAID_STATUSES = {STATUS_PAID, STATUS_PROCESSING, STATUS_SHIPPED, STATUS_DELIVERED}
+    PAID_STATUSES = frozenset(
+        (STATUS_PAID, STATUS_PROCESSING, STATUS_SHIPPED, STATUS_DELIVERED)
+    )
 
     first_name = models.CharField(max_length=50)
     last_name = models.CharField(max_length=50)
@@ -44,8 +46,11 @@ class Order(models.Model):
     paid = models.BooleanField(default=False)
 
     class Meta:
-        ordering = ["-created"]
-        indexes = [models.Index(fields=["-created"]), models.Index(fields=["status"])]
+        ordering = ("-created",)
+        indexes = (
+            models.Index(fields=["-created"]),
+            models.Index(fields=["status"]),
+        )
 
     def __str__(self):
         return f"Order {self.id}"
@@ -54,7 +59,10 @@ class Order(models.Model):
         return sum(item.get_cost() for item in self.items.all())
 
     def get_available_next_statuses(self):
-        return self.STATUS_TRANSITIONS.get(self.status, ())
+        for current_status, next_statuses in self.STATUS_TRANSITIONS:
+            if current_status == self.status:
+                return next_statuses
+        return ()
 
     def can_transition_to(self, new_status):
         return new_status in self.get_available_next_statuses()
@@ -84,7 +92,7 @@ class OrderStatusHistory(models.Model):
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created"]
+        ordering = ("created",)
 
     def __str__(self):
         return f"Order {self.order_id} - {self.status}"
@@ -98,25 +106,25 @@ class ReturnRequest(models.Model):
     STATUS_COMPLETED = "completed"
     STATUS_CANCELLED = "cancelled"
 
-    STATUS_CHOICES = [
+    STATUS_CHOICES = (
         (STATUS_REQUESTED, "Requested"),
         (STATUS_APPROVED, "Approved"),
         (STATUS_REJECTED, "Rejected"),
         (STATUS_RECEIVED, "Received"),
         (STATUS_COMPLETED, "Completed"),
         (STATUS_CANCELLED, "Cancelled"),
-    ]
+    )
 
-    STATUS_TRANSITIONS = {
-        STATUS_REQUESTED: (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED),
-        STATUS_APPROVED: (STATUS_RECEIVED, STATUS_CANCELLED),
-        STATUS_RECEIVED: (STATUS_COMPLETED,),
-        STATUS_REJECTED: (),
-        STATUS_COMPLETED: (),
-        STATUS_CANCELLED: (),
-    }
+    STATUS_TRANSITIONS = (
+        (STATUS_REQUESTED, (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED)),
+        (STATUS_APPROVED, (STATUS_RECEIVED, STATUS_CANCELLED)),
+        (STATUS_RECEIVED, (STATUS_COMPLETED,)),
+        (STATUS_REJECTED, ()),
+        (STATUS_COMPLETED, ()),
+        (STATUS_CANCELLED, ()),
+    )
 
-    ACTIVE_STATUSES = {STATUS_REQUESTED, STATUS_APPROVED, STATUS_RECEIVED}
+    ACTIVE_STATUSES = frozenset((STATUS_REQUESTED, STATUS_APPROVED, STATUS_RECEIVED))
 
     order = models.ForeignKey(
         Order, related_name="return_requests", on_delete=models.CASCADE
@@ -131,17 +139,20 @@ class ReturnRequest(models.Model):
     updated = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["-requested_at"]
-        indexes = [
+        ordering = ("-requested_at",)
+        indexes = (
             models.Index(fields=["status"]),
             models.Index(fields=["-requested_at"]),
-        ]
+        )
 
     def __str__(self):
         return f"ReturnRequest {self.id} for Order {self.order_id}"
 
     def get_available_next_statuses(self):
-        return self.STATUS_TRANSITIONS.get(self.status, ())
+        for current_status, next_statuses in self.STATUS_TRANSITIONS:
+            if current_status == self.status:
+                return next_statuses
+        return ()
 
     def can_transition_to(self, new_status):
         return new_status in self.get_available_next_statuses()
@@ -156,7 +167,7 @@ class ReturnStatusHistory(models.Model):
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created"]
+        ordering = ("created",)
 
     def __str__(self):
         return f"Return {self.return_request_id} - {self.status}"
