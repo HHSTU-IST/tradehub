@@ -25,33 +25,35 @@ class UserRegistrationTests(APITestCase):
     def test_register_user_success(self):
         response = self.client.post(self.url, self.default_payload, format="json")
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(User.objects.count(), 1)
-        self.assertEqual(User.objects.first().username, "alice")
+        assert response.status_code == status.HTTP_201_CREATED
+        assert User.objects.count() == 1
+        assert User.objects.first().username == "alice"
 
     def test_register_user_reject_duplicate_username(self):
         User.objects.create_user(
-            username="alice", email="existing@example.com", password="StrongPass123!"
+            username="alice",
+            email="existing@example.com",
+            password=self.default_payload["password"],
         )
 
         payload = {**self.default_payload, "email": "new@example.com"}
         response = self.client.post(self.url, payload, format="json")
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("username", response.data)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "username" in response.data
 
     def test_register_user_reject_duplicate_email(self):
         User.objects.create_user(
             username="existing_user",
             email="alice@example.com",
-            password="StrongPass123!",
+            password=self.default_payload["password"],
         )
 
         payload = {**self.default_payload, "username": "alice2"}
         response = self.client.post(self.url, payload, format="json")
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("email", response.data)
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "email" in response.data
 
     def test_register_multiple_users_successfully(self):
         first_payload = self.default_payload
@@ -66,33 +68,34 @@ class UserRegistrationTests(APITestCase):
         first_response = self.client.post(self.url, first_payload, format="json")
         second_response = self.client.post(self.url, second_payload, format="json")
 
-        self.assertEqual(first_response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(second_response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(User.objects.count(), 2)
+        assert first_response.status_code == status.HTTP_201_CREATED
+        assert second_response.status_code == status.HTTP_201_CREATED
+        assert User.objects.count() == 2
 
 
 class ScanLoginTests(APITestCase):
     def setUp(self):
         cache.clear()
+        self.scanner_credential = "ScanLoginPass123!"
         self.user = User.objects.create_user(
             username="scanner",
             email="scanner@example.com",
-            password="ScanLoginPass123!",
+            password=self.scanner_credential,
             first_name="Scan",
             last_name="User",
         )
 
     def _create_scan_session(self):
         response = self.client.post("/api/auth/scan-login/session/", {}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        assert response.status_code == status.HTTP_201_CREATED
         return response.data["session_id"]
 
     def test_create_scan_login_session(self):
         response = self.client.post("/api/auth/scan-login/session/", {}, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["status"], "pending")
-        self.assertIn("session_id", response.data)
-        self.assertIn("expires_at", response.data)
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["status"] == "pending"
+        assert "session_id" in response.data
+        assert "expires_at" in response.data
 
     def test_confirm_scan_login_reject_invalid_credentials(self):
         session_id = self._create_scan_session()
@@ -105,8 +108,8 @@ class ScanLoginTests(APITestCase):
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["detail"], "Invalid username or password.")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Invalid username or password."
 
     def test_scan_login_success_flow(self):
         session_id = self._create_scan_session()
@@ -116,17 +119,17 @@ class ScanLoginTests(APITestCase):
             {
                 "session_id": session_id,
                 "username": "scanner",
-                "password": "ScanLoginPass123!",
+                "password": self.scanner_credential,
             },
             format="json",
         )
-        self.assertEqual(confirm_response.status_code, status.HTTP_200_OK)
-        self.assertEqual(confirm_response.data["status"], "confirmed")
+        assert confirm_response.status_code == status.HTTP_200_OK
+        assert confirm_response.data["status"] == "confirmed"
 
         status_response = self.client.get(f"/api/auth/scan-login/status/{session_id}/")
-        self.assertEqual(status_response.status_code, status.HTTP_200_OK)
-        self.assertEqual(status_response.data["status"], "confirmed")
-        self.assertIsNotNone(status_response.data["login_ticket"])
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "confirmed"
+        assert status_response.data["login_ticket"] is not None
 
         complete_response = self.client.post(
             "/api/auth/scan-login/complete/",
@@ -136,12 +139,12 @@ class ScanLoginTests(APITestCase):
             },
             format="json",
         )
-        self.assertEqual(complete_response.status_code, status.HTTP_200_OK)
-        self.assertEqual(complete_response.data["status"], "consumed")
-        self.assertEqual(complete_response.data["user"]["username"], "scanner")
+        assert complete_response.status_code == status.HTTP_200_OK
+        assert complete_response.data["status"] == "consumed"
+        assert complete_response.data["user"]["username"] == "scanner"
 
         session = self.client.session
-        self.assertEqual(session.get("_auth_user_id"), str(self.user.id))
+        assert session.get("_auth_user_id") == str(self.user.id)
 
     def test_scan_login_reject_invalid_ticket(self):
         session_id = self._create_scan_session()
@@ -150,7 +153,7 @@ class ScanLoginTests(APITestCase):
             {
                 "session_id": session_id,
                 "username": "scanner",
-                "password": "ScanLoginPass123!",
+                "password": self.scanner_credential,
             },
             format="json",
         )
@@ -160,8 +163,8 @@ class ScanLoginTests(APITestCase):
             {"session_id": session_id, "login_ticket": "invalid-ticket"},
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["detail"], "Invalid login ticket.")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Invalid login ticket."
 
     def test_scan_login_expired_session(self):
         session_id = self._create_scan_session()
@@ -171,17 +174,17 @@ class ScanLoginTests(APITestCase):
         cache.set(key, payload, 60)
 
         status_response = self.client.get(f"/api/auth/scan-login/status/{session_id}/")
-        self.assertEqual(status_response.status_code, status.HTTP_200_OK)
-        self.assertEqual(status_response.data["status"], "expired")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "expired"
 
         confirm_response = self.client.post(
             "/api/auth/scan-login/confirm/",
             {
                 "session_id": session_id,
                 "username": "scanner",
-                "password": "ScanLoginPass123!",
+                "password": self.scanner_credential,
             },
             format="json",
         )
-        self.assertEqual(confirm_response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("Current session status is 'expired'", confirm_response.data["detail"])
+        assert confirm_response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "Current session status is 'expired'" in confirm_response.data["detail"]
