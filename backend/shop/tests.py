@@ -2,7 +2,7 @@ from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from shop.models import Category, Product
+from shop.models import Category, Product, ProductComment
 
 
 class ProductBrowseApiTests(TestCase):
@@ -45,6 +45,20 @@ class ProductBrowseApiTests(TestCase):
             price="39.00",
             available=False,
         )
+        self.public_comment = ProductComment.objects.create(
+            product=self.keyboard,
+            author_name="Alice",
+            rating=5,
+            content="Great keyboard!",
+            is_public=True,
+        )
+        ProductComment.objects.create(
+            product=self.keyboard,
+            author_name="Bob",
+            rating=2,
+            content="Private moderation comment",
+            is_public=False,
+        )
 
     def test_list_products_returns_only_available_products(self):
         response = self.client.get("/api/products/")
@@ -81,6 +95,8 @@ class ProductBrowseApiTests(TestCase):
         assert success_response.data["name"] == "Mechanical Keyboard"
         assert success_response.data["category_name"] == "Electronics"
         assert float(success_response.data["price"]) == 199.0
+        assert success_response.data["comment_count"] == 1
+        assert float(success_response.data["average_rating"]) == 5.0
 
         not_found_response = self.client.get(
             f"/api/products/{self.unavailable_product.id}/"
@@ -107,3 +123,43 @@ class ProductBrowseApiTests(TestCase):
         assert len(page_one.data["results"]) == 20
         assert page_one.data["next"] is not None
         assert page_two.data["previous"] is not None
+
+    def test_product_comments_list_returns_only_public_comments(self):
+        response = self.client.get(f"/api/products/{self.keyboard.id}/comments/")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 1
+        assert response.data["results"][0]["author_name"] == "Alice"
+        assert response.data["results"][0]["content"] == "Great keyboard!"
+
+    def test_create_product_comment(self):
+        payload = {
+            "author_name": "Charlie",
+            "rating": 4,
+            "content": "Good value for the price.",
+        }
+        response = self.client.post(
+            f"/api/products/{self.keyboard.id}/comments/", payload, format="json"
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["author_name"] == "Charlie"
+        assert response.data["rating"] == 4
+        assert ProductComment.objects.filter(
+            product=self.keyboard, author_name="Charlie"
+        ).exists()
+
+    def test_create_product_comment_validation(self):
+        payload = {
+            "author_name": "David",
+            "rating": 6,
+            "content": "Invalid rating example.",
+        }
+        response = self.client.post(
+            f"/api/products/{self.keyboard.id}/comments/", payload, format="json"
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "rating" in response.data
+
+    def test_comments_endpoint_returns_404_for_unavailable_product(self):
+        response = self.client.get(f"/api/products/{self.unavailable_product.id}/comments/")
+        assert response.status_code == status.HTTP_404_NOT_FOUND

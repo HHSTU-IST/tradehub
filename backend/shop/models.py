@@ -1,5 +1,6 @@
 from django.db import models
 from django.urls import reverse
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 
 class Category(models.Model):
@@ -45,3 +46,24 @@ class Product(models.Model):
 
     def get_absolute_url(self):
         return reverse("shop:product_detail", args=[self.id, self.slug])
+
+
+class ProductComment(models.Model):
+    product = models.ForeignKey(
+        Product, related_name="comments", on_delete=models.CASCADE
+    )
+    author_name = models.CharField(max_length=100)
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    content = models.TextField()
+    is_public = models.BooleanField(default=True)
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created"]
+        indexes = [models.Index(fields=["-created"]), models.Index(fields=["is_public"])]
+
+    def __str__(self):
+        return f"{self.author_name} ({self.rating}) - {self.product.name}"

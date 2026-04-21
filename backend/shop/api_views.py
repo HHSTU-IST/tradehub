@@ -1,9 +1,15 @@
-from rest_framework import filters, viewsets
+from django.db.models import Avg, Count, Q
+from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from .models import Category, Product
-from .serializers import CategorySerializer, ProductSerializer
+from .models import Category, Product, ProductComment
+from .serializers import (
+    CategorySerializer,
+    ProductCommentCreateSerializer,
+    ProductCommentSerializer,
+    ProductSerializer,
+)
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
@@ -12,7 +18,14 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Product.objects.filter(available=True).select_related("category")
+    queryset = (
+        Product.objects.filter(available=True)
+        .select_related("category")
+        .annotate(
+            comment_count=Count("comments", filter=Q(comments__is_public=True)),
+            average_rating=Avg("comments__rating", filter=Q(comments__is_public=True)),
+        )
+    )
     serializer_class = ProductSerializer
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["name", "description"]
@@ -41,3 +54,25 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
 
         serializer = self.get_serializer(products, many=True)
         return Response(serializer.data)
+
+    @action(detail=True, methods=["get", "post"])
+    def comments(self, request, pk=None):
+        product = self.get_object()
+
+        if request.method == "GET":
+            comments = ProductComment.objects.filter(product=product, is_public=True)
+            page = self.paginate_queryset(comments)
+            if page is not None:
+                serializer = ProductCommentSerializer(page, many=True)
+                return self.get_paginated_response(serializer.data)
+
+            serializer = ProductCommentSerializer(comments, many=True)
+            return Response(serializer.data)
+
+        serializer = ProductCommentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        comment = ProductComment.objects.create(
+            product=product, **serializer.validated_data
+        )
+        result = ProductCommentSerializer(comment)
+        return Response(result.data, status=status.HTTP_201_CREATED)

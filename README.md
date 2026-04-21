@@ -28,8 +28,8 @@
 - 商品管理
   - [x] 商品浏览
   - [x] 商品详情
+  - [x] 商品评论
   - [x] 商品收藏
-  - [ ] 商品评论
 - 订单管理
   - [x] 购物车
   - [x] 订单状态跟踪
@@ -100,6 +100,8 @@ tradehub/
 
 - `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数）
 - `GET /api/products/{id}/` - 获取商品详情
+- `GET /api/products/{id}/comments/` - 获取商品评论列表
+- `POST /api/products/{id}/comments/` - 发表商品评论（`author_name`、`rating`、`content`）
 
 ### 购物车
 
