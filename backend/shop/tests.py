@@ -1,3 +1,106 @@
 from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
 
-# Create your tests here.
+from shop.models import Category, Product
+
+
+class ProductBrowseApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.electronics = Category.objects.create(
+            name="Electronics", slug="electronics"
+        )
+        self.books = Category.objects.create(name="Books", slug="books")
+
+        self.keyboard = Product.objects.create(
+            category=self.electronics,
+            name="Mechanical Keyboard",
+            slug="mechanical-keyboard",
+            description="RGB keyboard for gaming",
+            price="199.00",
+            available=True,
+        )
+        self.mouse = Product.objects.create(
+            category=self.electronics,
+            name="Wireless Mouse",
+            slug="wireless-mouse",
+            description="Ergonomic office mouse",
+            price="89.00",
+            available=True,
+        )
+        self.book = Product.objects.create(
+            category=self.books,
+            name="Django Handbook",
+            slug="django-handbook",
+            description="Learn Django by building apps",
+            price="59.00",
+            available=True,
+        )
+        self.unavailable_product = Product.objects.create(
+            category=self.books,
+            name="Out of Stock Book",
+            slug="out-of-stock-book",
+            description="No inventory",
+            price="39.00",
+            available=False,
+        )
+
+    def test_list_products_returns_only_available_products(self):
+        response = self.client.get("/api/products/")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 3
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert self.keyboard.id in product_ids
+        assert self.mouse.id in product_ids
+        assert self.book.id in product_ids
+        assert self.unavailable_product.id not in product_ids
+
+    def test_filter_products_by_category_slug(self):
+        response = self.client.get("/api/products/?category=electronics")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert set(product_ids) == {self.keyboard.id, self.mouse.id}
+
+    def test_search_products_by_name_or_description(self):
+        response = self.client.get("/api/products/?search=django")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 1
+        assert response.data["results"][0]["id"] == self.book.id
+
+    def test_order_products_by_price_desc(self):
+        response = self.client.get("/api/products/?ordering=-price")
+        assert response.status_code == status.HTTP_200_OK
+        prices = [float(item["price"]) for item in response.data["results"]]
+        assert prices == sorted(prices, reverse=True)
+
+    def test_product_detail_endpoint(self):
+        success_response = self.client.get(f"/api/products/{self.keyboard.id}/")
+        assert success_response.status_code == status.HTTP_200_OK
+        assert success_response.data["id"] == self.keyboard.id
+
+        not_found_response = self.client.get(
+            f"/api/products/{self.unavailable_product.id}/"
+        )
+        assert not_found_response.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_product_list_pagination(self):
+        for index in range(25):
+            Product.objects.create(
+                category=self.electronics,
+                name=f"Extra Product {index}",
+                slug=f"extra-product-{index}",
+                description="Extra test product",
+                price="9.99",
+                available=True,
+            )
+
+        page_one = self.client.get("/api/products/")
+        page_two = self.client.get("/api/products/?page=2")
+
+        assert page_one.status_code == status.HTTP_200_OK
+        assert page_two.status_code == status.HTTP_200_OK
+        assert page_one.data["count"] == 28
+        assert len(page_one.data["results"]) == 20
+        assert page_one.data["next"] is not None
+        assert page_two.data["previous"] is not None
