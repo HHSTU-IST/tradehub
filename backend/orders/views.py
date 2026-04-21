@@ -1,6 +1,5 @@
-from django.shortcuts import render
-
 from cart.cart import Cart
+from django.shortcuts import render
 
 from .forms import OrderCreateForm
 from .models import OrderItem

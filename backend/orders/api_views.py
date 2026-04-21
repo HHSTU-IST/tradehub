@@ -5,7 +5,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import Order, OrderItem, OrderStatusHistory, ReturnRequest, ReturnStatusHistory
+from .models import (
+    Order,
+    OrderItem,
+    OrderStatusHistory,
+    ReturnRequest,
+    ReturnStatusHistory,
+)
 from .serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
@@ -41,16 +47,15 @@ def order_create(request):
         order=order, status=order.status, note="Order created"
     )
 
-    order_items = []
-    for item in cart:
-        order_items.append(
-            OrderItem(
-                order=order,
-                product=item["product"],
-                price=item["price"],
-                quantity=item["quantity"],
-            )
+    order_items = [
+        OrderItem(
+            order=order,
+            product=item["product"],
+            price=item["price"],
+            quantity=item["quantity"],
         )
+        for item in cart
+    ]
     OrderItem.objects.bulk_create(order_items)
     cart.clear()
 
