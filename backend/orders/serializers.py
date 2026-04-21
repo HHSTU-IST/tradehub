@@ -192,3 +192,7 @@ class ReturnRequestStatusUpdateSerializer(serializers.Serializer):
                 }
             )
         return attrs
+
+
+class WeChatPayConfirmSerializer(serializers.Serializer):
+    out_trade_no = serializers.CharField(max_length=64)

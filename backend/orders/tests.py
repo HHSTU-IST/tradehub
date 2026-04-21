@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.cache import cache
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -15,6 +16,7 @@ from orders.models import (
 
 class OrderApiTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.category = Category.objects.create(name="Electronics", slug="electronics")
         self.product = Product.objects.create(
@@ -49,9 +51,21 @@ class OrderApiTests(TestCase):
         order = Order.objects.create(
             **self.order_payload, status=Order.STATUS_DELIVERED, paid=True
         )
-        OrderItem.objects.create(order=order, product=self.product, price="99.00", quantity=1)
+        OrderItem.objects.create(
+            order=order, product=self.product, price="99.00", quantity=1
+        )
         OrderStatusHistory.objects.create(
             order=order, status=Order.STATUS_DELIVERED, note="Delivered"
+        )
+        return order
+
+    def _create_pending_order(self):
+        order = Order.objects.create(**self.order_payload)
+        OrderItem.objects.create(
+            order=order, product=self.product, price="99.00", quantity=1
+        )
+        OrderStatusHistory.objects.create(
+            order=order, status=Order.STATUS_PENDING, note="Order created"
         )
         return order
 
@@ -188,6 +202,63 @@ class OrderApiTests(TestCase):
         assert invalid_response.status_code == status.HTTP_400_BAD_REQUEST
         assert "status" in invalid_response.data
 
+    def test_create_wechat_payment_session_success(self):
+        order = self._create_pending_order()
+        response = self.client.post(f"/api/orders/{order.id}/wechat-pay/create/", {})
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["payment_method"] == "wechat_pay"
+        assert response.data["status"] == "pending"
+        assert response.data["order_id"] == order.id
+        assert response.data["amount"] == 99.0
+        assert response.data["out_trade_no"]
+        assert response.data["prepay_id"]
+        assert response.data["code_url"].startswith("weixin://")
+
+        status_response = self.client.get(f"/api/orders/{order.id}/wechat-pay/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "pending"
+
+    def test_wechat_payment_status_not_initiated(self):
+        order = self._create_pending_order()
+        response = self.client.get(f"/api/orders/{order.id}/wechat-pay/status/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["status"] == "not_initiated"
+        assert response.data["order_status"] == Order.STATUS_PENDING
+
+    def test_confirm_wechat_payment_updates_order_status(self):
+        order = self._create_pending_order()
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/wechat-pay/create/", {}
+        )
+        out_trade_no = create_response.data["out_trade_no"]
+
+        confirm_response = self.client.post(
+            f"/api/orders/{order.id}/wechat-pay/confirm/",
+            {"out_trade_no": out_trade_no},
+            format="json",
+        )
+        assert confirm_response.status_code == status.HTTP_200_OK
+        assert confirm_response.data["status"] == "success"
+
+        order.refresh_from_db()
+        assert order.paid is True
+        assert order.status == Order.STATUS_PAID
+        assert "WeChat payment confirmed" in order.status_note
+        assert order.status_history.last().status == Order.STATUS_PAID
+
+        status_response = self.client.get(f"/api/orders/{order.id}/wechat-pay/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "success"
+
+    def test_create_wechat_payment_reject_paid_order(self):
+        order = self._create_delivered_order()
+        response = self.client.post(f"/api/orders/{order.id}/wechat-pay/create/", {})
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Order is already paid."
+
     def test_create_return_request_success(self):
         order = self._create_delivered_order()
         response = self.client.post(
@@ -200,7 +271,9 @@ class OrderApiTests(TestCase):
         assert response.data["order_id"] == order.id
         assert ReturnRequest.objects.count() == 1
         assert ReturnStatusHistory.objects.count() == 1
-        assert ReturnStatusHistory.objects.first().status == ReturnRequest.STATUS_REQUESTED
+        assert (
+            ReturnStatusHistory.objects.first().status == ReturnRequest.STATUS_REQUESTED
+        )
 
         tracking_response = self.client.get(f"/api/orders/{order.id}/tracking/")
         assert tracking_response.status_code == status.HTTP_200_OK
@@ -208,7 +281,9 @@ class OrderApiTests(TestCase):
 
     def test_create_return_request_reject_non_delivered_order(self):
         order = Order.objects.create(**self.order_payload, status=Order.STATUS_SHIPPED)
-        OrderItem.objects.create(order=order, product=self.product, price="99.00", quantity=1)
+        OrderItem.objects.create(
+            order=order, product=self.product, price="99.00", quantity=1
+        )
 
         response = self.client.post(
             f"/api/orders/{order.id}/returns/",
@@ -217,7 +292,8 @@ class OrderApiTests(TestCase):
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert (
-            response.data["detail"] == "Returns can only be requested for delivered orders."
+            response.data["detail"]
+            == "Returns can only be requested for delivered orders."
         )
 
     def test_create_return_request_reject_when_active_exists(self):
@@ -267,12 +343,16 @@ class OrderApiTests(TestCase):
             format="json",
         )
 
-        by_order_response = self.client.get(f"/api/orders/{delivered_order.id}/returns/")
+        by_order_response = self.client.get(
+            f"/api/orders/{delivered_order.id}/returns/"
+        )
         assert by_order_response.status_code == status.HTTP_200_OK
         assert len(by_order_response.data) == 1
         assert by_order_response.data[0]["order_id"] == delivered_order.id
 
-        by_email_response = self.client.get("/api/orders/returns/?email=alice@example.com")
+        by_email_response = self.client.get(
+            "/api/orders/returns/?email=alice@example.com"
+        )
         assert by_email_response.status_code == status.HTTP_200_OK
         assert len(by_email_response.data) == 1
         assert by_email_response.data[0]["order_id"] == other_order.id
@@ -298,7 +378,9 @@ class OrderApiTests(TestCase):
         return_request = ReturnRequest.objects.get(id=return_id)
         assert return_request.status == ReturnRequest.STATUS_APPROVED
         assert return_request.status_history.count() == 2
-        assert return_request.status_history.last().status == ReturnRequest.STATUS_APPROVED
+        assert (
+            return_request.status_history.last().status == ReturnRequest.STATUS_APPROVED
+        )
 
     def test_update_return_status_reject_invalid_transition(self):
         order = self._create_delivered_order()

@@ -18,4 +18,19 @@ urlpatterns = [
     path("<int:order_id>/tracking/", api_views.order_tracking, name="order_tracking"),
     path("<int:order_id>/status/", api_views.order_update_status, name="order_update_status"),
     path("<int:order_id>/returns/", api_views.order_returns, name="order_returns"),
+    path(
+        "<int:order_id>/wechat-pay/create/",
+        api_views.wechat_pay_create,
+        name="wechat_pay_create",
+    ),
+    path(
+        "<int:order_id>/wechat-pay/status/",
+        api_views.wechat_pay_status,
+        name="wechat_pay_status",
+    ),
+    path(
+        "<int:order_id>/wechat-pay/confirm/",
+        api_views.wechat_pay_confirm,
+        name="wechat_pay_confirm",
+    ),
 ]

@@ -70,6 +70,81 @@
           <p v-if="orderStatusErrors[order.id]" class="text-sm text-red-600">{{ orderStatusErrors[order.id] }}</p>
 
           <div class="space-y-2 rounded border border-gray-200 p-3">
+            <p class="text-sm font-semibold">WeChat Pay</p>
+            <p v-if="!canUseWeChatPay(order)" class="text-xs text-gray-600">
+              WeChat payment is only available for pending unpaid orders.
+            </p>
+            <div v-else class="flex flex-wrap items-center gap-2">
+              <button
+                @click="createWeChatPayment(order.id)"
+                :disabled="creatingPaymentOrderId === order.id"
+                class="bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700 disabled:opacity-50 text-sm"
+              >
+                {{ creatingPaymentOrderId === order.id ? 'Creating...' : 'Create WeChat Payment' }}
+              </button>
+              <button
+                @click="queryWeChatPaymentStatus(order.id)"
+                :disabled="queryingPaymentOrderId === order.id"
+                class="bg-gray-700 text-white px-3 py-2 rounded hover:bg-gray-800 disabled:opacity-50 text-sm"
+              >
+                {{ queryingPaymentOrderId === order.id ? 'Querying...' : 'Query Payment Status' }}
+              </button>
+              <button
+                @click="confirmWeChatPayment(order.id)"
+                :disabled="confirmingPaymentOrderId === order.id || !paymentSessions[order.id]?.out_trade_no"
+                class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm"
+              >
+                {{ confirmingPaymentOrderId === order.id ? 'Confirming...' : 'Mock Confirm Paid' }}
+              </button>
+            </div>
+
+            <div v-if="paymentSessions[order.id]" class="rounded bg-gray-50 p-3 text-xs space-y-1">
+              <p>
+                <span class="font-medium">Status:</span>
+                <span
+                  class="ml-2 inline-flex items-center rounded-full px-2 py-1 font-medium"
+                  :class="paymentStatusBadgeClass(paymentSessions[order.id].status)"
+                >
+                  {{ paymentStatusLabel(paymentSessions[order.id].status) }}
+                </span>
+              </p>
+              <p v-if="paymentSessions[order.id].out_trade_no">
+                <span class="font-medium">Out Trade No:</span>
+                {{ paymentSessions[order.id].out_trade_no }}
+              </p>
+              <p v-if="paymentSessions[order.id].prepay_id">
+                <span class="font-medium">Prepay ID:</span>
+                {{ paymentSessions[order.id].prepay_id }}
+              </p>
+              <p v-if="paymentSessions[order.id].amount !== undefined">
+                <span class="font-medium">Amount:</span>
+                {{ paymentSessions[order.id].amount }} {{ paymentSessions[order.id].currency || 'CNY' }}
+              </p>
+              <p v-if="paymentSessions[order.id].expires_at">
+                <span class="font-medium">Expires At:</span>
+                {{ formatDate(paymentSessions[order.id].expires_at as string) }}
+              </p>
+              <p v-if="paymentSessions[order.id].paid_at">
+                <span class="font-medium">Paid At:</span>
+                {{ formatDate(paymentSessions[order.id].paid_at as string) }}
+              </p>
+              <p v-if="paymentSessions[order.id].detail" class="text-gray-600">
+                {{ paymentSessions[order.id].detail }}
+              </p>
+              <a
+                v-if="paymentSessions[order.id].code_url"
+                :href="paymentSessions[order.id].code_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-blue-600 hover:text-blue-800"
+              >
+                Open WeChat Pay URL
+              </a>
+            </div>
+            <p v-if="paymentErrors[order.id]" class="text-sm text-red-600">{{ paymentErrors[order.id] }}</p>
+          </div>
+
+          <div class="space-y-2 rounded border border-gray-200 p-3">
             <p class="text-sm font-semibold">Return Management</p>
             <form v-if="canRequestReturn(order)" class="space-y-2" @submit.prevent="submitReturnRequest(order.id)">
               <input v-model="returnReasons[order.id]" type="text" required maxlength="255"
@@ -183,6 +258,22 @@ interface ReturnRequest {
   status_history: StatusHistory[]
 }
 
+interface WeChatPaymentSession {
+  order_id: number
+  payment_method: string
+  status: string
+  order_status: string
+  out_trade_no?: string
+  prepay_id?: string
+  code_url?: string
+  amount?: number
+  currency?: string
+  created_at?: string
+  expires_at?: string
+  paid_at?: string | null
+  detail?: string
+}
+
 interface Order {
   id: number
   email: string
@@ -209,6 +300,11 @@ const selectedStatuses = ref<Record<number, string>>({})
 const statusNotes = ref<Record<number, string>>({})
 const orderStatusErrors = ref<Record<number, string>>({})
 const updatingOrderStatusId = ref<number | null>(null)
+const paymentSessions = ref<Record<number, WeChatPaymentSession>>({})
+const paymentErrors = ref<Record<number, string>>({})
+const creatingPaymentOrderId = ref<number | null>(null)
+const queryingPaymentOrderId = ref<number | null>(null)
+const confirmingPaymentOrderId = ref<number | null>(null)
 
 const returnReasons = ref<Record<number, string>>({})
 const returnDetails = ref<Record<number, string>>({})
@@ -288,6 +384,34 @@ const canRequestReturn = (order: Order) => {
   return !order.return_requests.some((request) => ACTIVE_RETURN_STATUSES.includes(request.status))
 }
 
+const canUseWeChatPay = (order: Order) => !order.paid && order.status === 'pending'
+
+const paymentStatusBadgeClass = (status: string) => {
+  switch (status) {
+    case 'pending':
+      return 'bg-yellow-100 text-yellow-800'
+    case 'success':
+      return 'bg-green-100 text-green-700'
+    case 'not_initiated':
+      return 'bg-gray-100 text-gray-700'
+    default:
+      return 'bg-gray-100 text-gray-700'
+  }
+}
+
+const paymentStatusLabel = (status: string) => {
+  switch (status) {
+    case 'pending':
+      return 'Pending'
+    case 'success':
+      return 'Success'
+    case 'not_initiated':
+      return 'Not Initiated'
+    default:
+      return status
+  }
+}
+
 const loadOrders = async () => {
   loading.value = true
   try {
@@ -303,6 +427,63 @@ const loadOrders = async () => {
     orders.value = []
   } finally {
     loading.value = false
+  }
+}
+
+const queryWeChatPaymentStatus = async (orderId: number) => {
+  queryingPaymentOrderId.value = orderId
+  paymentErrors.value[orderId] = ''
+  try {
+    const response = await api.get(`/orders/${orderId}/wechat-pay/status/`)
+    paymentSessions.value[orderId] = response.data
+    if (response.data.status === 'success') {
+      await refreshOrder(orderId)
+    }
+  } catch (error: any) {
+    paymentErrors.value[orderId] =
+      error?.response?.data?.detail || 'Failed to query payment status.'
+    console.error('Failed to query WeChat payment status:', error)
+  } finally {
+    queryingPaymentOrderId.value = null
+  }
+}
+
+const createWeChatPayment = async (orderId: number) => {
+  creatingPaymentOrderId.value = orderId
+  paymentErrors.value[orderId] = ''
+  try {
+    const response = await api.post(`/orders/${orderId}/wechat-pay/create/`, {})
+    paymentSessions.value[orderId] = response.data
+  } catch (error: any) {
+    paymentErrors.value[orderId] =
+      error?.response?.data?.detail || 'Failed to create WeChat payment.'
+    console.error('Failed to create WeChat payment session:', error)
+  } finally {
+    creatingPaymentOrderId.value = null
+  }
+}
+
+const confirmWeChatPayment = async (orderId: number) => {
+  const session = paymentSessions.value[orderId]
+  if (!session?.out_trade_no) {
+    paymentErrors.value[orderId] = 'Please create a payment session first.'
+    return
+  }
+
+  confirmingPaymentOrderId.value = orderId
+  paymentErrors.value[orderId] = ''
+  try {
+    const response = await api.post(`/orders/${orderId}/wechat-pay/confirm/`, {
+      out_trade_no: session.out_trade_no,
+    })
+    paymentSessions.value[orderId] = response.data
+    await refreshOrder(orderId)
+  } catch (error: any) {
+    paymentErrors.value[orderId] =
+      error?.response?.data?.detail || 'Failed to confirm WeChat payment.'
+    console.error('Failed to confirm WeChat payment:', error)
+  } finally {
+    confirmingPaymentOrderId.value = null
   }
 }
 
@@ -323,6 +504,7 @@ const toggleOrderDetail = async (orderId: number) => {
 
   try {
     await refreshOrder(orderId)
+    await queryWeChatPaymentStatus(orderId)
     selectedOrderId.value = orderId
   } catch (error) {
     console.error('Failed to load order detail:', error)
