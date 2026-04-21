@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from shop.models import Category, Product
 
-from orders.models import Order, OrderItem
+from orders.models import Order, OrderItem, OrderStatusHistory
 
 
 class OrderApiTests(TestCase):
@@ -51,12 +51,18 @@ class OrderApiTests(TestCase):
         order = Order.objects.first()
         assert order is not None
         assert order.email == "john@example.com"
+        assert order.status == Order.STATUS_PENDING
+        assert order.status_note == ""
         assert order.items.count() == 1
+        assert order.status_history.count() == 1
+        assert order.status_history.first().status == Order.STATUS_PENDING
+        assert order.status_history.first().note == "Order created"
         item = order.items.first()
         assert item is not None
         assert item.product_id == self.product.id
         assert item.quantity == 2
         assert float(order.get_total_cost()) == 198.0
+        assert response.data["status"] == Order.STATUS_PENDING
 
         session = self.client.session
         assert settings.CART_SESSION_ID not in session
@@ -108,3 +114,60 @@ class OrderApiTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data) == 1
         assert response.data[0]["email"] == "alice@example.com"
+
+    def test_order_tracking_endpoint(self):
+        order = Order.objects.create(**self.order_payload)
+        OrderItem.objects.create(
+            order=order, product=self.product, price="99.00", quantity=1
+        )
+        OrderStatusHistory.objects.create(
+            order=order, status=Order.STATUS_PENDING, note="Order created"
+        )
+        OrderStatusHistory.objects.create(
+            order=order, status=Order.STATUS_PAID, note="Payment confirmed"
+        )
+
+        response = self.client.get(f"/api/orders/{order.id}/tracking/")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["status_history"][0]["status"] == Order.STATUS_PENDING
+        assert response.data["status_history"][1]["status"] == Order.STATUS_PAID
+
+    def test_update_order_status(self):
+        self._set_cart({str(self.product.id): {"quantity": 1, "price": "99.00"}})
+        create_response = self.client.post(
+            "/api/orders/create/", self.order_payload, format="json"
+        )
+        order_id = create_response.data["id"]
+
+        update_response = self.client.post(
+            f"/api/orders/{order_id}/status/",
+            {"status": Order.STATUS_PAID, "note": "Payment received"},
+            format="json",
+        )
+
+        assert update_response.status_code == status.HTTP_200_OK
+        assert update_response.data["status"] == Order.STATUS_PAID
+        assert update_response.data["paid"] is True
+
+        order = Order.objects.get(id=order_id)
+        assert order.status == Order.STATUS_PAID
+        assert order.paid is True
+        assert order.status_note == "Payment received"
+        assert order.status_history.count() == 2
+        assert order.status_history.last().status == Order.STATUS_PAID
+
+    def test_update_order_status_reject_invalid_transition(self):
+        self._set_cart({str(self.product.id): {"quantity": 1, "price": "99.00"}})
+        create_response = self.client.post(
+            "/api/orders/create/", self.order_payload, format="json"
+        )
+        order_id = create_response.data["id"]
+
+        invalid_response = self.client.post(
+            f"/api/orders/{order_id}/status/",
+            {"status": Order.STATUS_SHIPPED, "note": "Skip steps"},
+            format="json",
+        )
+
+        assert invalid_response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "status" in invalid_response.data
