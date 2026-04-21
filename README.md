@@ -40,7 +40,7 @@
     - [x] 退货
     - [x] 微信支付
     - [ ] 支付宝支付
-    - [ ] 退款
+    - [x] 退款
 
 ## 🚀 快速开始
 
@@ -140,6 +140,9 @@ tradehub/
 - `POST /api/orders/{order_id}/wechat-pay/create/` - 创建微信支付会话（仅待支付订单）
 - `GET /api/orders/{order_id}/wechat-pay/status/` - 查询微信支付状态
 - `POST /api/orders/{order_id}/wechat-pay/confirm/` - 模拟微信支付成功回调（开发环境）
+- `POST /api/orders/{order_id}/refund/create/` - 创建退款会话（仅已支付订单）
+- `GET /api/orders/{order_id}/refund/status/` - 查询退款状态
+- `POST /api/orders/{order_id}/refund/confirm/` - 模拟退款成功回调（开发环境）
 
 ### 用户认证
 

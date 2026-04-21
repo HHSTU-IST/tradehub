@@ -33,4 +33,19 @@ urlpatterns = [
         api_views.wechat_pay_confirm,
         name="wechat_pay_confirm",
     ),
+    path(
+        "<int:order_id>/refund/create/",
+        api_views.refund_create,
+        name="refund_create",
+    ),
+    path(
+        "<int:order_id>/refund/status/",
+        api_views.refund_status,
+        name="refund_status",
+    ),
+    path(
+        "<int:order_id>/refund/confirm/",
+        api_views.refund_confirm,
+        name="refund_confirm",
+    ),
 ]

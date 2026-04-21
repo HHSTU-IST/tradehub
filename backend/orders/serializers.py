@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import (
@@ -196,3 +198,14 @@ class ReturnRequestStatusUpdateSerializer(serializers.Serializer):
 
 class WeChatPayConfirmSerializer(serializers.Serializer):
     out_trade_no = serializers.CharField(max_length=64)
+
+
+class RefundCreateSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=255)
+    amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, min_value=Decimal("0.01")
+    )
+
+
+class RefundConfirmSerializer(serializers.Serializer):
+    out_refund_no = serializers.CharField(max_length=64)

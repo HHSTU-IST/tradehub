@@ -69,6 +69,19 @@ class OrderApiTests(TestCase):
         )
         return order
 
+    def _create_paid_order(self):
+        order = self._create_pending_order()
+        create_response = self.client.post(f"/api/orders/{order.id}/wechat-pay/create/", {})
+        out_trade_no = create_response.data["out_trade_no"]
+        confirm_response = self.client.post(
+            f"/api/orders/{order.id}/wechat-pay/confirm/",
+            {"out_trade_no": out_trade_no},
+            format="json",
+        )
+        assert confirm_response.status_code == status.HTTP_200_OK
+        order.refresh_from_db()
+        return order
+
     def test_create_order_successfully(self):
         self._set_cart({str(self.product.id): {"quantity": 2, "price": "99.00"}})
 
@@ -258,6 +271,83 @@ class OrderApiTests(TestCase):
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == "Order is already paid."
+
+    def test_create_refund_session_success(self):
+        order = self._create_paid_order()
+        response = self.client.post(
+            f"/api/orders/{order.id}/refund/create/",
+            {"reason": "Customer requested refund", "amount": "50.00"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["status"] == "pending"
+        assert response.data["order_id"] == order.id
+        assert response.data["out_refund_no"]
+        assert response.data["out_trade_no"]
+        assert response.data["amount"] == 50.0
+        assert response.data["reason"] == "Customer requested refund"
+
+        status_response = self.client.get(f"/api/orders/{order.id}/refund/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "pending"
+
+    def test_create_refund_reject_unpaid_order(self):
+        order = self._create_pending_order()
+        response = self.client.post(
+            f"/api/orders/{order.id}/refund/create/",
+            {"reason": "Unpaid order should fail"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Only paid orders can request a refund."
+
+    def test_confirm_refund_updates_order(self):
+        order = self._create_paid_order()
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/refund/create/",
+            {"reason": "Need refund"},
+            format="json",
+        )
+        out_refund_no = create_response.data["out_refund_no"]
+
+        confirm_response = self.client.post(
+            f"/api/orders/{order.id}/refund/confirm/",
+            {"out_refund_no": out_refund_no},
+            format="json",
+        )
+        assert confirm_response.status_code == status.HTTP_200_OK
+        assert confirm_response.data["status"] == "success"
+
+        order.refresh_from_db()
+        assert order.paid is False
+        assert order.status == Order.STATUS_PAID
+        assert "Refund completed" in order.status_note
+        assert order.status_history.last().note == order.status_note
+
+        status_response = self.client.get(f"/api/orders/{order.id}/refund/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["status"] == "success"
+
+        payment_status = self.client.get(f"/api/orders/{order.id}/wechat-pay/status/")
+        assert payment_status.status_code == status.HTTP_200_OK
+        assert payment_status.data["status"] == "refunded"
+
+    def test_confirm_refund_reject_invalid_refund_no(self):
+        order = self._create_paid_order()
+        self.client.post(
+            f"/api/orders/{order.id}/refund/create/",
+            {"reason": "Need refund"},
+            format="json",
+        )
+        response = self.client.post(
+            f"/api/orders/{order.id}/refund/confirm/",
+            {"out_refund_no": "INVALID"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Invalid refund transaction number."
 
     def test_create_return_request_success(self):
         order = self._create_delivered_order()

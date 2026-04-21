@@ -21,6 +21,8 @@ from .serializers import (
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderStatusUpdateSerializer,
+    RefundConfirmSerializer,
+    RefundCreateSerializer,
     ReturnRequestCreateSerializer,
     ReturnRequestSerializer,
     ReturnRequestStatusUpdateSerializer,
@@ -37,10 +39,16 @@ RETURN_DETAIL_QUERYSET = ReturnRequest.objects.select_related("order").prefetch_
 )
 WECHAT_PAY_CACHE_PREFIX = "orders:wechat-pay"
 WECHAT_PAY_TTL_SECONDS = 15 * 60
+REFUND_CACHE_PREFIX = "orders:refund"
+REFUND_TTL_SECONDS = 60 * 60
 
 
 def _wechat_pay_cache_key(order_id):
     return f"{WECHAT_PAY_CACHE_PREFIX}:{order_id}"
+
+
+def _refund_cache_key(order_id):
+    return f"{REFUND_CACHE_PREFIX}:{order_id}"
 
 
 def _serialize_wechat_payment(order, payment_session):
@@ -57,6 +65,25 @@ def _serialize_wechat_payment(order, payment_session):
         "created_at": payment_session.get("created_at"),
         "expires_at": payment_session.get("expires_at"),
         "paid_at": payment_session.get("paid_at"),
+        "refunded_at": payment_session.get("refunded_at"),
+        "out_refund_no": payment_session.get("out_refund_no", ""),
+    }
+
+
+def _serialize_refund(order, refund_session):
+    return {
+        "order_id": order.id,
+        "payment_method": "wechat_pay",
+        "status": refund_session.get("status", "pending"),
+        "order_status": order.status,
+        "out_trade_no": refund_session.get("out_trade_no", ""),
+        "out_refund_no": refund_session.get("out_refund_no", ""),
+        "amount": refund_session.get("amount", float(order.get_total_cost())),
+        "currency": refund_session.get("currency", "CNY"),
+        "reason": refund_session.get("reason", ""),
+        "created_at": refund_session.get("created_at"),
+        "expires_at": refund_session.get("expires_at"),
+        "refunded_at": refund_session.get("refunded_at"),
     }
 
 
@@ -329,6 +356,17 @@ def wechat_pay_status(request, order_id):
             }
         )
 
+    if order.status_note.startswith("Refund completed"):
+        return Response(
+            {
+                "order_id": order.id,
+                "payment_method": "wechat_pay",
+                "status": "refunded",
+                "order_status": order.status,
+                "detail": order.status_note,
+            }
+        )
+
     return Response(
         {
             "order_id": order.id,
@@ -390,3 +428,142 @@ def wechat_pay_confirm(request, order_id):
         )
 
     return Response(_serialize_wechat_payment(order, payment_session))
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def refund_create(request, order_id):
+    order = get_object_or_404(Order.objects.all(), id=order_id)
+    if not order.paid:
+        return Response(
+            {"detail": "Only paid orders can request a refund."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    serializer = RefundCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    reason = serializer.validated_data["reason"]
+
+    order_total = float(order.get_total_cost())
+    amount = float(serializer.validated_data.get("amount", order_total))
+    if amount > order_total:
+        return Response(
+            {"detail": "Refund amount cannot exceed order total amount."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    cache_key = _refund_cache_key(order_id)
+    existing_refund_session = cache.get(cache_key)
+    if existing_refund_session and existing_refund_session.get("status") == "pending":
+        return Response(
+            _serialize_refund(order, existing_refund_session),
+            status=status.HTTP_200_OK,
+        )
+    if existing_refund_session and existing_refund_session.get("status") == "success":
+        return Response(
+            {"detail": "Order has already been refunded."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    payment_session = cache.get(_wechat_pay_cache_key(order_id)) or {}
+    now = timezone.now()
+    refund_session = {
+        "status": "pending",
+        "out_trade_no": payment_session.get("out_trade_no", f"TH{order.id}OFFLINE"),
+        "out_refund_no": f"RF{order.id}{uuid4().hex[:12].upper()}",
+        "amount": amount,
+        "currency": "CNY",
+        "reason": reason,
+        "created_at": now,
+        "expires_at": now + timedelta(seconds=REFUND_TTL_SECONDS),
+        "refunded_at": None,
+    }
+    cache.set(cache_key, refund_session, REFUND_TTL_SECONDS)
+    return Response(_serialize_refund(order, refund_session), status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def refund_status(request, order_id):
+    order = get_object_or_404(Order.objects.all(), id=order_id)
+    refund_session = cache.get(_refund_cache_key(order_id))
+
+    if refund_session:
+        return Response(_serialize_refund(order, refund_session))
+
+    if not order.paid and order.status_note.startswith("Refund completed"):
+        return Response(
+            {
+                "order_id": order.id,
+                "payment_method": "wechat_pay",
+                "status": "success",
+                "order_status": order.status,
+                "detail": order.status_note,
+            }
+        )
+
+    return Response(
+        {
+            "order_id": order.id,
+            "payment_method": "wechat_pay",
+            "status": "not_initiated",
+            "order_status": order.status,
+            "detail": "Refund has not been initiated.",
+        }
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def refund_confirm(request, order_id):
+    order = get_object_or_404(Order.objects.all(), id=order_id)
+    serializer = RefundConfirmSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    cache_key = _refund_cache_key(order_id)
+    refund_session = cache.get(cache_key)
+    if not refund_session:
+        return Response(
+            {"detail": "Refund session not found or expired."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    out_refund_no = serializer.validated_data["out_refund_no"]
+    if refund_session.get("out_refund_no") != out_refund_no:
+        return Response(
+            {"detail": "Invalid refund transaction number."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if refund_session.get("status") != "success":
+        refund_session["status"] = "success"
+        refund_session["refunded_at"] = timezone.now()
+        cache.set(cache_key, refund_session, REFUND_TTL_SECONDS)
+
+    payment_cache_key = _wechat_pay_cache_key(order_id)
+    payment_session = cache.get(payment_cache_key)
+    if payment_session:
+        payment_session["status"] = "refunded"
+        payment_session["refunded_at"] = timezone.now()
+        payment_session["out_refund_no"] = out_refund_no
+        cache.set(payment_cache_key, payment_session, WECHAT_PAY_TTL_SECONDS)
+
+    next_note = f"Refund completed ({out_refund_no})"
+    changed_fields = []
+    if order.paid:
+        order.paid = False
+        changed_fields.append("paid")
+    if order.status_note != next_note:
+        order.status_note = next_note
+        changed_fields.append("status_note")
+
+    if changed_fields:
+        changed_fields.append("updated")
+        order.save(update_fields=changed_fields)
+        OrderStatusHistory.objects.create(
+            order=order,
+            status=order.status,
+            note=order.status_note,
+        )
+
+    return Response(_serialize_refund(order, refund_session), status=status.HTTP_200_OK)
