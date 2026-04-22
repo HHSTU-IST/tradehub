@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    Coupon,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -62,6 +63,8 @@ class OrderAdmin(admin.ModelAdmin):
         "address",
         "postal_code",
         "city",
+        "coupon_code",
+        "discount_amount",
         "status",
         "paid",
         "created",
@@ -77,3 +80,21 @@ class ReturnRequestAdmin(admin.ModelAdmin):
     list_filter = ("status", "requested_at", "updated")
     search_fields = ("order__email", "reason", "details")
     inlines = (ReturnStatusHistoryInline,)
+
+
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = (
+        "code",
+        "discount_type",
+        "discount_value",
+        "min_order_amount",
+        "active",
+        "usage_limit",
+        "used_count",
+        "valid_from",
+        "valid_to",
+        "updated",
+    )
+    list_filter = ("active", "discount_type", "valid_from", "valid_to")
+    search_fields = ("code",)

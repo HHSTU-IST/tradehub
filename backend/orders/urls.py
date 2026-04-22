@@ -7,6 +7,10 @@ app_name = "orders"
 urlpatterns = [
     path("", api_views.order_list, name="order_list"),
     path("create/", api_views.order_create, name="order_create"),
+    path("coupons/", api_views.coupon_list, name="coupon_list"),
+    path("coupons/create/", api_views.coupon_create, name="coupon_create"),
+    path("coupons/validate/", api_views.coupon_validate, name="coupon_validate"),
+    path("coupons/<int:coupon_id>/update/", api_views.coupon_update, name="coupon_update"),
     path("returns/", api_views.return_list, name="return_list"),
     path("returns/<int:return_id>/", api_views.return_detail, name="return_detail"),
     path(

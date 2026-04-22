@@ -35,6 +35,7 @@ ipython_config.py
 .python-version
 uv.lock
 migrations
+dist
 !backend/users/migrations/
 !backend/users/migrations/*.py
 

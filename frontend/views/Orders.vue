@@ -25,6 +25,12 @@
           </div>
           <div class="text-right">
             <p class="font-semibold">${{ order.total_cost }}</p>
+            <p v-if="order.discount_amount > 0" class="text-xs text-gray-600">
+              Subtotal ${{ order.subtotal_cost }} · Discount -${{ order.discount_amount }}
+            </p>
+            <p v-if="order.coupon_code" class="text-xs text-green-700">
+              Coupon: {{ order.coupon_code }}
+            </p>
             <p class="mt-1 inline-flex items-center rounded-full px-2 py-1 text-xs font-medium" :class="statusBadgeClass(order.status)">
               {{ order.status_display }}
             </p>
@@ -384,6 +390,9 @@ interface Order {
   status_note: string
   available_next_statuses: StatusOption[]
   created: string
+  subtotal_cost: number
+  discount_amount: number
+  coupon_code: string
   total_cost: number
   items: OrderItem[]
   status_history: StatusHistory[]

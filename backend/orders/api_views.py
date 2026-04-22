@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 from cart.cart import Cart
@@ -11,6 +12,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .models import (
+    Coupon,
     Order,
     OrderItem,
     OrderStatusHistory,
@@ -18,6 +20,9 @@ from .models import (
     ReturnStatusHistory,
 )
 from .serializers import (
+    CouponManageSerializer,
+    CouponSerializer,
+    CouponValidateSerializer,
     OrderCreateSerializer,
     OrderDetailSerializer,
     OrderStatusUpdateSerializer,
@@ -41,6 +46,56 @@ WECHAT_PAY_CACHE_PREFIX = "orders:wechat-pay"
 WECHAT_PAY_TTL_SECONDS = 15 * 60
 REFUND_CACHE_PREFIX = "orders:refund"
 REFUND_TTL_SECONDS = 60 * 60
+
+
+def _require_admin(request):
+    if not request.user.is_authenticated:
+        return Response(
+            {"detail": "Authentication required."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    if not request.user.is_staff:
+        return Response(
+            {"detail": "Admin access required."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
+
+def _evaluate_coupon(code, amount):
+    normalized_code = code.strip().upper()
+    if not normalized_code:
+        return None, Decimal("0.00"), "Coupon code is required."
+
+    try:
+        coupon = Coupon.objects.get(code__iexact=normalized_code)
+    except Coupon.DoesNotExist:
+        return None, Decimal("0.00"), "Coupon not found."
+
+    if not coupon.active:
+        return None, Decimal("0.00"), "Coupon is inactive."
+
+    now = timezone.now()
+    if coupon.valid_from and coupon.valid_from > now:
+        return None, Decimal("0.00"), "Coupon is not active yet."
+    if coupon.valid_to and coupon.valid_to < now:
+        return None, Decimal("0.00"), "Coupon has expired."
+
+    if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+        return None, Decimal("0.00"), "Coupon usage limit has been reached."
+
+    if amount < coupon.min_order_amount:
+        return (
+            None,
+            Decimal("0.00"),
+            f"Order amount must be at least {coupon.min_order_amount} to use this coupon.",
+        )
+
+    discount_amount = coupon.get_discount_amount(amount)
+    if discount_amount <= Decimal("0.00"):
+        return None, Decimal("0.00"), "Coupon discount amount is invalid."
+
+    return coupon, discount_amount, ""
 
 
 def _wechat_pay_cache_key(order_id):
@@ -87,6 +142,78 @@ def _serialize_refund(order, refund_session):
     }
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def coupon_list(request):
+    queryset = Coupon.objects.all()
+    if not (request.user.is_authenticated and request.user.is_staff):
+        queryset = queryset.filter(active=True)
+
+    serializer = CouponSerializer(queryset, many=True)
+    return Response(serializer.data)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def coupon_create(request):
+    auth_error = _require_admin(request)
+    if auth_error:
+        return auth_error
+
+    serializer = CouponManageSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    coupon = serializer.save()
+    result = CouponSerializer(coupon)
+    return Response(result.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def coupon_update(request, coupon_id):
+    auth_error = _require_admin(request)
+    if auth_error:
+        return auth_error
+
+    coupon = get_object_or_404(Coupon.objects.all(), id=coupon_id)
+    serializer = CouponManageSerializer(coupon, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    updated_coupon = serializer.save()
+    result = CouponSerializer(updated_coupon)
+    return Response(result.data, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def coupon_validate(request):
+    serializer = CouponValidateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    amount = serializer.validated_data["amount"]
+    coupon, discount_amount, error_message = _evaluate_coupon(
+        serializer.validated_data["code"],
+        amount,
+    )
+    if coupon is None:
+        return Response(
+            {"valid": False, "detail": error_message},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    final_amount = amount - discount_amount
+    if final_amount < Decimal("0.00"):
+        final_amount = Decimal("0.00")
+
+    return Response(
+        {
+            "valid": True,
+            "coupon": CouponSerializer(coupon).data,
+            "discount_amount": float(discount_amount),
+            "final_amount": float(final_amount),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def order_create(request):
@@ -98,7 +225,27 @@ def order_create(request):
 
     serializer = OrderCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    order = serializer.save()
+    coupon_code = serializer.validated_data.get("coupon_code", "")
+    order_total = cart.get_total_price()
+    coupon = None
+    discount_amount = Decimal("0.00")
+
+    if coupon_code.strip():
+        coupon, discount_amount, error_message = _evaluate_coupon(coupon_code, order_total)
+        if coupon is None:
+            return Response(
+                {"detail": error_message},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    order = serializer.save(
+        coupon=coupon,
+        coupon_code=coupon.code if coupon else "",
+        discount_amount=discount_amount,
+    )
+    if coupon:
+        coupon.used_count += 1
+        coupon.save(update_fields=["used_count", "updated"])
     OrderStatusHistory.objects.create(
         order=order, status=order.status, note="Order created"
     )

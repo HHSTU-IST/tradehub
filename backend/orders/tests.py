@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework import status
@@ -6,12 +7,15 @@ from rest_framework.test import APIClient
 from shop.models import Category, Product
 
 from orders.models import (
+    Coupon,
     Order,
     OrderItem,
     OrderStatusHistory,
     ReturnRequest,
     ReturnStatusHistory,
 )
+
+User = get_user_model()
 
 
 class OrderApiTests(TestCase):
@@ -41,6 +45,12 @@ class OrderApiTests(TestCase):
             "postal_code": "12345",
             "city": "New York",
         }
+        self.admin_user = User.objects.create_user(
+            username="orders_admin",
+            email="orders-admin@example.com",
+            password="Orders" + "Admin123!",
+            is_staff=True,
+        )
 
     def _set_cart(self, items):
         session = self.client.session
@@ -96,6 +106,8 @@ class OrderApiTests(TestCase):
         assert order.email == "john@example.com"
         assert order.status == Order.STATUS_PENDING
         assert order.status_note == ""
+        assert float(order.discount_amount) == 0.0
+        assert order.coupon_code == ""
         assert order.items.count() == 1
         assert order.status_history.count() == 1
         assert order.status_history.first().status == Order.STATUS_PENDING
@@ -106,6 +118,7 @@ class OrderApiTests(TestCase):
         assert item.quantity == 2
         assert float(order.get_total_cost()) == 198.0
         assert response.data["status"] == Order.STATUS_PENDING
+        assert float(response.data["discount_amount"]) == 0.0
 
         session = self.client.session
         assert settings.CART_SESSION_ID not in session
@@ -118,6 +131,46 @@ class OrderApiTests(TestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == "Cart is empty."
         assert Order.objects.count() == 0
+
+    def test_create_order_with_coupon_successfully(self):
+        self._set_cart({str(self.product.id): {"quantity": 2, "price": "99.00"}})
+        coupon = Coupon.objects.create(
+            code="WELCOME10",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="10.00",
+            min_order_amount="100.00",
+            active=True,
+        )
+
+        response = self.client.post(
+            "/api/orders/create/",
+            {**self.order_payload, "coupon_code": "welcome10"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        order = Order.objects.get(id=response.data["id"])
+        assert order.coupon_id == coupon.id
+        assert order.coupon_code == "WELCOME10"
+        assert float(order.discount_amount) == 19.8
+        assert float(order.get_subtotal_cost()) == 198.0
+        assert float(order.get_total_cost()) == 178.2
+        assert float(response.data["discount_amount"]) == 19.8
+        assert float(response.data["subtotal_cost"]) == 198.0
+        assert float(response.data["total_cost"]) == 178.2
+
+        coupon.refresh_from_db()
+        assert coupon.used_count == 1
+
+    def test_create_order_reject_invalid_coupon(self):
+        self._set_cart({str(self.product.id): {"quantity": 1, "price": "99.00"}})
+        response = self.client.post(
+            "/api/orders/create/",
+            {**self.order_payload, "coupon_code": "NOT-EXIST"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Coupon not found."
 
     def test_list_and_detail_orders(self):
         order = Order.objects.create(**self.order_payload)
@@ -157,6 +210,124 @@ class OrderApiTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data) == 1
         assert response.data[0]["email"] == "alice@example.com"
+
+    def test_validate_coupon_success(self):
+        Coupon.objects.create(
+            code="SAVE20",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="20.00",
+            min_order_amount="50.00",
+            active=True,
+        )
+        response = self.client.post(
+            "/api/orders/coupons/validate/",
+            {"code": "save20", "amount": "100.00"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["valid"] is True
+        assert response.data["coupon"]["code"] == "SAVE20"
+        assert response.data["discount_amount"] == 20.0
+        assert response.data["final_amount"] == 80.0
+
+    def test_validate_coupon_reject_min_amount(self):
+        Coupon.objects.create(
+            code="FULL30",
+            discount_type=Coupon.DISCOUNT_TYPE_FIXED,
+            discount_value="30.00",
+            min_order_amount="120.00",
+            active=True,
+        )
+        response = self.client.post(
+            "/api/orders/coupons/validate/",
+            {"code": "FULL30", "amount": "99.00"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["valid"] is False
+        assert "Order amount must be at least 120.00" in response.data["detail"]
+
+    def test_coupon_admin_create_and_update(self):
+        self.client.force_login(self.admin_user)
+
+        create_response = self.client.post(
+            "/api/orders/coupons/create/",
+            {
+                "code": "flash50",
+                "discount_type": Coupon.DISCOUNT_TYPE_PERCENT,
+                "discount_value": "50.00",
+                "min_order_amount": "200.00",
+                "active": True,
+            },
+            format="json",
+        )
+        assert create_response.status_code == status.HTTP_201_CREATED
+        coupon_id = create_response.data["id"]
+        assert create_response.data["code"] == "FLASH50"
+
+        update_response = self.client.post(
+            f"/api/orders/coupons/{coupon_id}/update/",
+            {"active": False},
+            format="json",
+        )
+        assert update_response.status_code == status.HTTP_200_OK
+        assert update_response.data["active"] is False
+
+    def test_coupon_admin_create_requires_staff(self):
+        response = self.client.post(
+            "/api/orders/coupons/create/",
+            {
+                "code": "NOADMIN",
+                "discount_type": Coupon.DISCOUNT_TYPE_PERCENT,
+                "discount_value": "10.00",
+                "min_order_amount": "0.00",
+                "active": True,
+            },
+            format="json",
+        )
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+        assert response.data["detail"] == "Authentication required."
+
+    def test_coupon_list_for_public_only_returns_active(self):
+        Coupon.objects.create(
+            code="ACTIVE10",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="10.00",
+            active=True,
+        )
+        Coupon.objects.create(
+            code="INACTIVE10",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="10.00",
+            active=False,
+        )
+
+        response = self.client.get("/api/orders/coupons/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data) == 1
+        assert response.data[0]["code"] == "ACTIVE10"
+
+    def test_coupon_list_for_admin_returns_all(self):
+        Coupon.objects.create(
+            code="ACTIVE20",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="20.00",
+            active=True,
+        )
+        Coupon.objects.create(
+            code="INACTIVE20",
+            discount_type=Coupon.DISCOUNT_TYPE_PERCENT,
+            discount_value="20.00",
+            active=False,
+        )
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get("/api/orders/coupons/")
+
+        assert response.status_code == status.HTTP_200_OK
+        codes = {item["code"] for item in response.data}
+        assert codes == {"ACTIVE20", "INACTIVE20"}
 
     def test_order_tracking_endpoint(self):
         order = Order.objects.create(**self.order_payload)

@@ -44,6 +44,8 @@
   - [x] 微信支付
   - [ ] 支付宝支付
   - [x] 退款
+- 高级功能
+  - [x] 优惠券
 
 ## 🚀 快速开始
 
@@ -131,11 +133,15 @@ tradehub/
 
 ### 订单管理
 
-- `POST /api/orders/create/` - 创建订单
+- `POST /api/orders/create/` - 创建订单（支持可选 `coupon_code`）
 - `GET /api/orders/` - 获取订单列表（支持 `email` 查询参数）
-- `GET /api/orders/{order_id}/` - 获取订单详情
+- `GET /api/orders/{order_id}/` - 获取订单详情（含 `subtotal_cost`、`discount_amount`、`coupon_code`）
 - `GET /api/orders/{order_id}/tracking/` - 获取订单状态时间线
 - `POST /api/orders/{order_id}/status/` - 更新订单状态（按流程流转）
+- `GET /api/orders/coupons/` - 获取优惠券列表（管理员返回全部，普通用户仅返回启用中的优惠券）
+- `POST /api/orders/coupons/create/` - 创建优惠券（管理员）
+- `POST /api/orders/coupons/{coupon_id}/update/` - 更新优惠券（管理员）
+- `POST /api/orders/coupons/validate/` - 校验优惠券并返回折扣金额（`code`、`amount`）
 - `GET /api/orders/{order_id}/returns/` - 获取订单退货申请列表
 - `POST /api/orders/{order_id}/returns/` - 提交退货申请（仅已送达订单）
 - `GET /api/orders/returns/` - 获取退货申请列表（支持 `email`、`order_id` 查询参数）
