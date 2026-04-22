@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.utils import timezone
+from orders.models import Order
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -188,3 +189,113 @@ class ScanLoginTests(APITestCase):
         )
         assert confirm_response.status_code == status.HTTP_400_BAD_REQUEST
         assert "Current session status is 'expired'" in confirm_response.data["detail"]
+
+
+class UserProfileTests(APITestCase):
+    def setUp(self):
+        self.profile_credential = "Profile" + "Pass123!"
+        self.user = User.objects.create_user(
+            username="profile_user",
+            email="profile@example.com",
+            password=self.profile_credential,
+            first_name="Profile",
+            last_name="Owner",
+        )
+        Order.objects.create(
+            first_name="Profile",
+            last_name="Owner",
+            email=self.user.email,
+            address="Street 1",
+            postal_code="10000",
+            city="Shanghai",
+            status=Order.STATUS_PENDING,
+            paid=False,
+        )
+        Order.objects.create(
+            first_name="Profile",
+            last_name="Owner",
+            email=self.user.email,
+            address="Street 2",
+            postal_code="10001",
+            city="Shanghai",
+            status=Order.STATUS_PAID,
+            paid=True,
+        )
+
+    def test_get_profile_success(self):
+        response = self.client.post(
+            "/api/auth/profile/",
+            {"username": self.user.username},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["user"]["username"] == self.user.username
+        assert response.data["user"]["stats"]["order_count"] == 2
+        assert response.data["user"]["stats"]["paid_order_count"] == 1
+
+    def test_get_profile_not_found(self):
+        response = self.client.post(
+            "/api/auth/profile/",
+            {"username": "not_exist_user"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        assert response.data["detail"] == "User not found."
+
+    def test_update_profile_success(self):
+        response = self.client.post(
+            "/api/auth/profile/update/",
+            {
+                "username": self.user.username,
+                "current_password": self.profile_credential,
+                "first_name": "Updated",
+                "last_name": "Name",
+                "email": "updated@example.com",
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["message"] == "Profile updated successfully."
+
+        self.user.refresh_from_db()
+        assert self.user.first_name == "Updated"
+        assert self.user.last_name == "Name"
+        assert self.user.email == "updated@example.com"
+
+    def test_update_profile_reject_invalid_password(self):
+        response = self.client.post(
+            "/api/auth/profile/update/",
+            {
+                "username": self.user.username,
+                "current_password": "wrong-password",
+                "first_name": "Updated",
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["current_password"][0] == "Current password is incorrect."
+
+    def test_update_profile_reject_duplicate_email(self):
+        User.objects.create_user(
+            username="another_user",
+            email="duplicate@example.com",
+            password=self.profile_credential,
+        )
+
+        response = self.client.post(
+            "/api/auth/profile/update/",
+            {
+                "username": self.user.username,
+                "current_password": self.profile_credential,
+                "email": "duplicate@example.com",
+            },
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["email"][0]
+            == "Email is already registered by another account."
+        )

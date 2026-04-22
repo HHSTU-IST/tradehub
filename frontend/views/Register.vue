@@ -103,7 +103,10 @@ const submitRegistration = async () => {
 
   submitting.value = true
   try {
-    await api.post('/auth/register/', { ...form })
+    const response = await api.post('/auth/register/', { ...form })
+    if (response.data?.user) {
+      localStorage.setItem('tradehub_user', JSON.stringify(response.data.user))
+    }
     successMessage.value = 'Registration successful. You can now use this account.'
     form.username = ''
     form.email = ''

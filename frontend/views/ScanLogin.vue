@@ -106,6 +106,9 @@ const completeLogin = async (ticket: string) => {
       login_ticket: ticket,
     })
     loggedInUser.value = response.data.user
+    if (response.data?.user) {
+      localStorage.setItem('tradehub_user', JSON.stringify(response.data.user))
+    }
     loginSuccessMessage.value = 'Scan login successful.'
     status.value = response.data.status
     stopPolling()

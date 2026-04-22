@@ -7,6 +7,7 @@ import Favorites from '@/views/Favorites.vue'
 import ProductDetail from '@/views/ProductDetail.vue'
 import ScanLogin from '@/views/ScanLogin.vue'
 import ScanLoginConfirm from '@/views/ScanLoginConfirm.vue'
+import Profile from '@/views/Profile.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -50,6 +51,11 @@ const router = createRouter({
             path: '/scan-login/confirm/:sessionId',
             name: 'ScanLoginConfirm',
             component: ScanLoginConfirm,
+        },
+        {
+            path: '/profile',
+            name: 'Profile',
+            component: Profile,
         },
     ],
 })

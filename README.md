@@ -22,25 +22,30 @@
 
 ## 功能
 
-- 前端
-  - [ ] 新品上架
+- 用户管理
+  - [x] 多用户注册
+  - [x] 扫描登录
+  - [x] 个人中心
+  - [ ] 收货地址
+- 个人体验
+  - [x] 商品收藏
+- 商品管理
+  - [x] 商品浏览
+  - [x] 商品详情
+  - [x] 商品评论
+  - [ ] 商品搜索
   - [ ] 商品分类
-- 后端
-  - 用户管理
-    - [x] 多用户注册
-    - [x] 扫描登录
-  - 商品管理
-    - [x] 商品浏览
-    - [x] 商品详情
-    - [x] 商品评论
-    - [x] 商品收藏
-  - 订单管理
-    - [x] 购物车
-    - [x] 订单状态跟踪
-    - [x] 退货
-    - [x] 微信支付
-    - [ ] 支付宝支付
-    - [x] 退款
+  - [ ] 新品上架
+- 订单管理
+  - [x] 购物车
+  - [x] 订单状态跟踪
+  - [x] 退货
+  - [x] 微信支付
+  - [ ] 支付宝支付
+  - [x] 退款
+- 后台管理
+  - [ ] 管理员登录
+  - [ ] 商品管理
 
 ## 🚀 快速开始
 
@@ -147,6 +152,8 @@ tradehub/
 ### 用户认证
 
 - `POST /api/auth/register/` - 用户注册（支持多个不同账号）
+- `POST /api/auth/profile/` - 获取个人中心资料（`username`）
+- `POST /api/auth/profile/update/` - 更新个人资料（`username`、`current_password`、`email`、`first_name`、`last_name`）
 - `POST /api/auth/scan-login/session/` - 创建扫码登录会话
 - `GET /api/auth/scan-login/status/{session_id}/` - 查询扫码登录状态
 - `POST /api/auth/scan-login/confirm/` - 移动端确认扫码（`username`、`password`）

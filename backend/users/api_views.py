@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.contrib.auth import authenticate, get_user_model, login
 from django.core.cache import cache
 from django.utils import timezone
+from orders.models import Order
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -13,6 +14,9 @@ from rest_framework.response import Response
 from .serializers import (
     ScanLoginCompleteSerializer,
     ScanLoginConfirmSerializer,
+    UserProfileQuerySerializer,
+    UserProfileSerializer,
+    UserProfileUpdateSerializer,
     UserRegistrationSerializer,
 )
 
@@ -216,4 +220,70 @@ def complete_scan_login(request):
                 "last_name": user.last_name,
             },
         }
+    )
+
+
+def _build_user_profile_response(user):
+    order_queryset = Order.objects.filter(email__iexact=user.email)
+    latest_order_at = (
+        order_queryset.order_by("-created").values_list("created", flat=True).first()
+    )
+    profile = UserProfileSerializer(user).data
+    profile["stats"] = {
+        "order_count": order_queryset.count(),
+        "paid_order_count": order_queryset.filter(paid=True).count(),
+        "latest_order_at": _serialize_dt(latest_order_at),
+    }
+    return profile
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def profile_detail(request):
+    serializer = UserProfileQuerySerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    username = serializer.validated_data["username"]
+    try:
+        user = User.objects.get(username__iexact=username)
+    except User.DoesNotExist:
+        return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    return Response({"user": _build_user_profile_response(user)}, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def profile_update(request):
+    serializer = UserProfileUpdateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data["user"]
+    updated_fields = []
+
+    if "email" in serializer.validated_data and user.email != serializer.validated_data["email"]:
+        user.email = serializer.validated_data["email"]
+        updated_fields.append("email")
+    if (
+        "first_name" in serializer.validated_data
+        and user.first_name != serializer.validated_data["first_name"]
+    ):
+        user.first_name = serializer.validated_data["first_name"]
+        updated_fields.append("first_name")
+    if (
+        "last_name" in serializer.validated_data
+        and user.last_name != serializer.validated_data["last_name"]
+    ):
+        user.last_name = serializer.validated_data["last_name"]
+        updated_fields.append("last_name")
+
+    if updated_fields:
+        user.save(update_fields=updated_fields)
+
+    return Response(
+        {
+            "message": "Profile updated successfully.",
+            "user": _build_user_profile_response(user),
+        },
+        status=status.HTTP_200_OK,
     )
