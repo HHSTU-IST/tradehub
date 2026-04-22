@@ -2,13 +2,22 @@
   <section class="mx-auto max-w-2xl space-y-6 rounded-lg bg-white p-6 shadow">
     <div class="flex items-center justify-between">
       <h2 class="text-2xl font-bold">Profile Center</h2>
-      <button
-        @click="loadProfile"
-        :disabled="loadingProfile || !queryUsername"
-        class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-      >
-        {{ loadingProfile ? 'Loading...' : 'Refresh' }}
-      </button>
+      <div class="flex gap-2">
+        <button
+          @click="loadProfile"
+          :disabled="loadingProfile || !queryUsername"
+          class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          {{ loadingProfile ? 'Loading...' : 'Refresh' }}
+        </button>
+        <button
+          @click="logoutUser"
+          :disabled="loggingOut"
+          class="rounded border border-red-300 px-3 py-2 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+        >
+          {{ loggingOut ? 'Signing out...' : 'Logout' }}
+        </button>
+      </div>
     </div>
 
     <p class="text-sm text-gray-600">
@@ -123,6 +132,7 @@ const queryUsername = ref('')
 const profile = ref<UserProfile | null>(null)
 const loadingProfile = ref(false)
 const updatingProfile = ref(false)
+const loggingOut = ref(false)
 const loadError = ref('')
 const updateError = ref('')
 const updateSuccess = ref('')
@@ -138,6 +148,13 @@ const updateEditForm = (value: UserProfile) => {
   editForm.first_name = value.first_name || ''
   editForm.last_name = value.last_name || ''
   editForm.email = value.email || ''
+  editForm.current_password = ''
+}
+
+const resetEditForm = () => {
+  editForm.first_name = ''
+  editForm.last_name = ''
+  editForm.email = ''
   editForm.current_password = ''
 }
 
@@ -199,6 +216,25 @@ const updateProfile = async () => {
       'Failed to update profile.'
   } finally {
     updatingProfile.value = false
+  }
+}
+
+const logoutUser = async () => {
+  loggingOut.value = true
+  loadError.value = ''
+  updateError.value = ''
+  updateSuccess.value = ''
+  try {
+    const response = await api.post('/auth/logout/', {})
+    localStorage.removeItem('tradehub_user')
+    queryUsername.value = ''
+    profile.value = null
+    resetEditForm()
+    updateSuccess.value = response.data?.message || 'Logout successful.'
+  } catch (error: any) {
+    loadError.value = error?.response?.data?.detail || 'Logout failed.'
+  } finally {
+    loggingOut.value = false
   }
 }
 

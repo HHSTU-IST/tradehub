@@ -43,8 +43,15 @@
       </div>
     </div>
 
-    <div v-if="loggedInUser" class="rounded border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-      Logged in as {{ loggedInUser.username }} ({{ loggedInUser.email }})
+    <div v-if="loggedInUser" class="space-y-3 rounded border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+      <p>Logged in as {{ loggedInUser.username }} ({{ loggedInUser.email }})</p>
+      <button
+        @click="logoutCurrentUser"
+        :disabled="loggingOut"
+        class="rounded border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+      >
+        {{ loggingOut ? 'Signing out...' : 'Logout' }}
+      </button>
     </div>
   </section>
 </template>
@@ -71,6 +78,7 @@ const loginTicket = ref('')
 const errorMessage = ref('')
 const loginSuccessMessage = ref('')
 const loggedInUser = ref<LoggedInUser | null>(null)
+const loggingOut = ref(false)
 const completing = ref(false)
 const pollingId = ref<number | null>(null)
 
@@ -170,6 +178,21 @@ const startNewSession = async () => {
     errorMessage.value = error?.response?.data?.detail || 'Failed to create scan login session.'
   } finally {
     creatingSession.value = false
+  }
+}
+
+const logoutCurrentUser = async () => {
+  loggingOut.value = true
+  errorMessage.value = ''
+  try {
+    const response = await api.post('/auth/logout/', {})
+    localStorage.removeItem('tradehub_user')
+    loggedInUser.value = null
+    loginSuccessMessage.value = response.data?.message || 'Logout successful.'
+  } catch (error: any) {
+    errorMessage.value = error?.response?.data?.detail || 'Logout failed.'
+  } finally {
+    loggingOut.value = false
   }
 }
 

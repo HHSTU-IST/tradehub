@@ -147,6 +147,24 @@ def admin_logout(request):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+def user_logout(request):
+    if request.user.is_authenticated:
+        username = request.user.username
+        logout(request)
+        return Response(
+            {"message": "Logout successful.", "username": username},
+            status=status.HTTP_200_OK,
+        )
+
+    logout(request)
+    return Response(
+        {"message": "No active login session."},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
 def create_scan_login_session(request):
     session_id = str(uuid.uuid4())
     expires_at = timezone.now() + timedelta(seconds=SCAN_LOGIN_TTL_SECONDS)

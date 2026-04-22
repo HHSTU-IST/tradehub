@@ -285,6 +285,34 @@ class ScanLoginTests(APITestCase):
         assert "Current session status is 'expired'" in confirm_response.data["detail"]
 
 
+class UserLogoutTests(APITestCase):
+    def setUp(self):
+        self.logout_credential = "Logout" + "Pass123!"
+        self.user = User.objects.create_user(
+            username="logout_user",
+            email="logout@example.com",
+            password=self.logout_credential,
+        )
+
+    def test_logout_success_with_active_session(self):
+        self.client.force_login(self.user)
+        assert self.client.session.get("_auth_user_id") == str(self.user.id)
+
+        response = self.client.post("/api/auth/logout/", {}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["message"] == "Logout successful."
+        assert response.data["username"] == self.user.username
+        assert self.client.session.get("_auth_user_id") is None
+
+    def test_logout_without_active_session(self):
+        response = self.client.post("/api/auth/logout/", {}, format="json")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["message"] == "No active login session."
+        assert self.client.session.get("_auth_user_id") is None
+
+
 class UserProfileTests(APITestCase):
     def setUp(self):
         self.profile_credential = "Profile" + "Pass123!"
