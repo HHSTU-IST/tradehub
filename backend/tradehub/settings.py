@@ -40,7 +40,6 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "rest_framework",
     "corsheaders",
     "cart.apps.CartConfig",
     "favorites.apps.FavoritesConfig",
@@ -134,14 +133,6 @@ CART_SESSION_ID = "cart"
 FAVORITES_SESSION_ID = "favorites"
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-# Django REST Framework配置
-REST_FRAMEWORK = {
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
-    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
-}
 
 # CORS配置
 CORS_ALLOWED_ORIGINS = [

@@ -1,9 +1,9 @@
+from common.http_status import status
+from common.testing import APIClient
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase
-from rest_framework import status
-from rest_framework.test import APIClient
 from shop.models import Category, Product
 
 from orders.models import (

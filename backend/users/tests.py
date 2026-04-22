@@ -1,13 +1,13 @@
 from datetime import timedelta
 
+from common.http_status import status
+from common.testing import APITestCase
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.utils import timezone
 from orders.models import Order
-from rest_framework import status
-from rest_framework.test import APITestCase
 
-from users.api_views import _session_cache_key
+from users.api_ninja import _session_cache_key
 from users.models import ShippingAddress
 
 User = get_user_model()

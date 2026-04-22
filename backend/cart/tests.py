@@ -1,6 +1,6 @@
+from common.http_status import status
+from common.testing import APIClient
 from django.test import TestCase
-from rest_framework import status
-from rest_framework.test import APIClient
 from shop.models import Category, Product
 
 

@@ -7,7 +7,7 @@
 ### 后端 (Backend)
 
 - **框架**: Django 5.1+
-- **API**: Django REST Framework
+- **API**: Django Ninja
 - **数据库**: SQLite (开发环境)
 - **依赖管理**: uv
 
