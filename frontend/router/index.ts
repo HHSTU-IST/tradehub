@@ -9,6 +9,7 @@ import ScanLogin from '@/views/ScanLogin.vue'
 import ScanLoginConfirm from '@/views/ScanLoginConfirm.vue'
 import Profile from '@/views/Profile.vue'
 import Addresses from '@/views/Addresses.vue'
+import AdminLogin from '@/views/AdminLogin.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -62,6 +63,11 @@ const router = createRouter({
             path: '/addresses',
             name: 'Addresses',
             component: Addresses,
+        },
+        {
+            path: '/admin-login',
+            name: 'AdminLogin',
+            component: AdminLogin,
         },
     ],
 })

@@ -75,6 +75,99 @@ class UserRegistrationTests(APITestCase):
         assert User.objects.count() == 2
 
 
+class AdminLoginTests(APITestCase):
+    def setUp(self):
+        self.admin_password = "Admin" + "Pass123!"
+        self.user_password = "Normal" + "Pass123!"
+        self.admin_user = User.objects.create_user(
+            username="admin_user",
+            email="admin@example.com",
+            password=self.admin_password,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.normal_user = User.objects.create_user(
+            username="normal_user",
+            email="normal@example.com",
+            password=self.user_password,
+            is_staff=False,
+        )
+
+    def test_admin_login_success(self):
+        response = self.client.post(
+            "/api/auth/admin/login/",
+            {
+                "username": self.admin_user.username,
+                "password": self.admin_password,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["admin"]["username"] == self.admin_user.username
+        assert response.data["admin"]["is_staff"] is True
+        assert self.client.session.get("_auth_user_id") == str(self.admin_user.id)
+
+    def test_admin_login_reject_non_staff_user(self):
+        response = self.client.post(
+            "/api/auth/admin/login/",
+            {
+                "username": self.normal_user.username,
+                "password": self.user_password,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.data["detail"] == "Admin access required."
+
+    def test_admin_login_reject_invalid_password(self):
+        response = self.client.post(
+            "/api/auth/admin/login/",
+            {
+                "username": self.admin_user.username,
+                "password": "wrong-password",
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Invalid username or password."
+
+    def test_admin_status_after_login(self):
+        self.client.post(
+            "/api/auth/admin/login/",
+            {
+                "username": self.admin_user.username,
+                "password": self.admin_password,
+            },
+            format="json",
+        )
+
+        status_response = self.client.get("/api/auth/admin/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["authenticated"] is True
+        assert status_response.data["admin"]["username"] == self.admin_user.username
+
+    def test_admin_logout(self):
+        self.client.post(
+            "/api/auth/admin/login/",
+            {
+                "username": self.admin_user.username,
+                "password": self.admin_password,
+            },
+            format="json",
+        )
+
+        logout_response = self.client.post("/api/auth/admin/logout/", {}, format="json")
+        assert logout_response.status_code == status.HTTP_200_OK
+        assert self.client.session.get("_auth_user_id") is None
+
+        status_response = self.client.get("/api/auth/admin/status/")
+        assert status_response.status_code == status.HTTP_200_OK
+        assert status_response.data["authenticated"] is False
+
+
 class ScanLoginTests(APITestCase):
     def setUp(self):
         cache.clear()

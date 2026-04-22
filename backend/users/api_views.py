@@ -2,7 +2,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from django.contrib.auth import authenticate, get_user_model, login
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from .models import ShippingAddress
 from .serializers import (
     AddressListQuerySerializer,
+    AdminLoginSerializer,
     ScanLoginCompleteSerializer,
     ScanLoginConfirmSerializer,
     ShippingAddressCreateSerializer,
@@ -66,6 +67,23 @@ def _save_scan_session(session_id, payload):
     cache.set(_session_cache_key(str(session_id)), payload, ttl if ttl > 0 else 60)
 
 
+def _serialize_auth_user(user):
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+    }
+
+
+def _serialize_admin_user(user):
+    payload = _serialize_auth_user(user)
+    payload["is_staff"] = user.is_staff
+    payload["is_superuser"] = user.is_superuser
+    return payload
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register_user(request):
@@ -75,17 +93,56 @@ def register_user(request):
         return Response(
             {
                 "message": "User registered successfully.",
-                "user": {
-                    "id": user.id,
-                    "username": user.username,
-                    "email": user.email,
-                    "first_name": user.first_name,
-                    "last_name": user.last_name,
-                },
+                "user": _serialize_auth_user(user),
             },
             status=status.HTTP_201_CREATED,
         )
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def admin_login(request):
+    serializer = AdminLoginSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = authenticate(
+        username=serializer.validated_data["username"],
+        password=serializer.validated_data["password"],
+    )
+    if user is None:
+        return Response(
+            {"detail": "Invalid username or password."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not user.is_staff:
+        return Response(
+            {"detail": "Admin access required."}, status=status.HTTP_403_FORBIDDEN
+        )
+
+    login(request, user)
+    return Response(
+        {"message": "Admin login successful.", "admin": _serialize_admin_user(user)},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def admin_status(request):
+    if request.user.is_authenticated and request.user.is_staff:
+        return Response(
+            {"authenticated": True, "admin": _serialize_admin_user(request.user)},
+            status=status.HTTP_200_OK,
+        )
+    return Response({"authenticated": False}, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def admin_logout(request):
+    logout(request)
+    return Response({"message": "Admin logout successful."}, status=status.HTTP_200_OK)
 
 
 @api_view(["POST"])
@@ -219,13 +276,7 @@ def complete_scan_login(request):
             "message": "Scan login successful.",
             "session_id": session_id,
             "status": payload["status"],
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "first_name": user.first_name,
-                "last_name": user.last_name,
-            },
+            "user": _serialize_auth_user(user),
         }
     )
 
@@ -245,7 +296,9 @@ def _build_user_profile_response(user):
 
 
 def _set_default_address(user, address):
-    ShippingAddress.objects.filter(user=user).exclude(id=address.id).update(is_default=False)
+    ShippingAddress.objects.filter(user=user).exclude(id=address.id).update(
+        is_default=False
+    )
     if not address.is_default:
         address.is_default = True
         address.save(update_fields=["is_default"])
@@ -276,7 +329,9 @@ def profile_detail(request):
     except User.DoesNotExist:
         return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    return Response({"user": _build_user_profile_response(user)}, status=status.HTTP_200_OK)
+    return Response(
+        {"user": _build_user_profile_response(user)}, status=status.HTTP_200_OK
+    )
 
 
 @api_view(["POST"])
@@ -288,7 +343,10 @@ def profile_update(request):
     user = serializer.validated_data["user"]
     updated_fields = []
 
-    if "email" in serializer.validated_data and user.email != serializer.validated_data["email"]:
+    if (
+        "email" in serializer.validated_data
+        and user.email != serializer.validated_data["email"]
+    ):
         user.email = serializer.validated_data["email"]
         updated_fields.append("email")
     if (
@@ -328,8 +386,7 @@ def shipping_address_list_create(request):
             user = User.objects.get(username__iexact=username)
         except User.DoesNotExist:
             return Response(
-                {"detail": "User not found."},
-                status=status.HTTP_404_NOT_FOUND,
+                {"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND
             )
 
         queryset = ShippingAddress.objects.filter(user=user)
@@ -371,7 +428,9 @@ def shipping_address_update(request, address_id):
     serializer.is_valid(raise_exception=True)
 
     user = serializer.validated_data["user"]
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
     next_default = serializer.validated_data.get("is_default")
     if next_default is False and address.is_default:
         return Response(
@@ -421,15 +480,16 @@ def shipping_address_delete(request, address_id):
     serializer.is_valid(raise_exception=True)
 
     user = serializer.validated_data["user"]
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
     was_default = address.is_default
     address.delete()
     if was_default:
         _ensure_default_address_exists(user)
 
     return Response(
-        {"message": "Shipping address deleted successfully."},
-        status=status.HTTP_200_OK,
+        {"message": "Shipping address deleted successfully."}, status=status.HTTP_200_OK
     )
 
 
@@ -440,7 +500,9 @@ def shipping_address_set_default(request, address_id):
     serializer.is_valid(raise_exception=True)
 
     user = serializer.validated_data["user"]
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
     _set_default_address(user, address)
 
     result = ShippingAddressSerializer(address)

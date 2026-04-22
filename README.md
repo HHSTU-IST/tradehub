@@ -44,8 +44,7 @@
   - [ ] 支付宝支付
   - [x] 退款
 - 后台管理
-  - [ ] 管理员登录
-  - [ ] 商品管理
+  - [x] 管理员登录
 
 ## 🚀 快速开始
 
@@ -155,6 +154,9 @@ tradehub/
 ### 用户认证
 
 - `POST /api/auth/register/` - 用户注册（支持多个不同账号）
+- `POST /api/auth/admin/login/` - 管理员登录（仅 staff/superuser 账号）
+- `GET /api/auth/admin/status/` - 查询管理员登录状态
+- `POST /api/auth/admin/logout/` - 管理员退出登录
 - `POST /api/auth/profile/` - 获取个人中心资料（`username`）
 - `POST /api/auth/profile/update/` - 更新个人资料（`username`、`current_password`、`email`、`first_name`、`last_name`）
 - `GET /api/auth/addresses/?username={username}` - 获取收货地址列表

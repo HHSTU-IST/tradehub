@@ -6,6 +6,9 @@ app_name = "users"
 
 urlpatterns = [
     path("register/", api_views.register_user, name="register_user"),
+    path("admin/login/", api_views.admin_login, name="admin_login"),
+    path("admin/status/", api_views.admin_status, name="admin_status"),
+    path("admin/logout/", api_views.admin_logout, name="admin_logout"),
     path("profile/", api_views.profile_detail, name="profile_detail"),
     path("profile/update/", api_views.profile_update, name="profile_update"),
     path(
