@@ -530,6 +530,16 @@ class OrderApiTests(TestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data["status"] == ReturnRequest.STATUS_REQUESTED
         assert response.data["order_id"] == order.id
+        assert response.data["available_next_statuses"] == [
+            {
+                "value": ReturnRequest.STATUS_REVIEWING,
+                "label": "Reviewing",
+            },
+            {
+                "value": ReturnRequest.STATUS_CANCELLED,
+                "label": "Cancelled",
+            },
+        ]
         assert ReturnRequest.objects.count() == 1
         assert ReturnStatusHistory.objects.count() == 1
         assert (
@@ -629,18 +639,18 @@ class OrderApiTests(TestCase):
 
         update_response = self.client.post(
             f"/api/orders/returns/{return_id}/status/",
-            {"status": ReturnRequest.STATUS_APPROVED, "note": "Approved by support"},
+            {"status": ReturnRequest.STATUS_REVIEWING, "note": "Under review"},
             format="json",
         )
         assert update_response.status_code == status.HTTP_200_OK
-        assert update_response.data["status"] == ReturnRequest.STATUS_APPROVED
-        assert update_response.data["status_note"] == "Approved by support"
+        assert update_response.data["status"] == ReturnRequest.STATUS_REVIEWING
+        assert update_response.data["status_note"] == "Under review"
 
         return_request = ReturnRequest.objects.get(id=return_id)
-        assert return_request.status == ReturnRequest.STATUS_APPROVED
+        assert return_request.status == ReturnRequest.STATUS_REVIEWING
         assert return_request.status_history.count() == 2
         assert (
-            return_request.status_history.last().status == ReturnRequest.STATUS_APPROVED
+            return_request.status_history.last().status == ReturnRequest.STATUS_REVIEWING
         )
 
     def test_update_return_status_reject_invalid_transition(self):
@@ -659,3 +669,49 @@ class OrderApiTests(TestCase):
         )
         assert invalid_response.status_code == status.HTTP_400_BAD_REQUEST
         assert "status" in invalid_response.data
+
+    def test_return_flow_contains_requested_reviewing_completed(self):
+        order = self._create_delivered_order()
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/returns/",
+            {"reason": "Screen issue", "details": ""},
+            format="json",
+        )
+        return_id = create_response.data["id"]
+
+        reviewing_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_REVIEWING, "note": "Review started"},
+            format="json",
+        )
+        assert reviewing_response.status_code == status.HTTP_200_OK
+        assert reviewing_response.data["status"] == ReturnRequest.STATUS_REVIEWING
+
+        approved_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_APPROVED, "note": "Review passed"},
+            format="json",
+        )
+        assert approved_response.status_code == status.HTTP_200_OK
+
+        received_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_RECEIVED, "note": "Warehouse received"},
+            format="json",
+        )
+        assert received_response.status_code == status.HTTP_200_OK
+
+        completed_response = self.client.post(
+            f"/api/orders/returns/{return_id}/status/",
+            {"status": ReturnRequest.STATUS_COMPLETED, "note": "Return completed"},
+            format="json",
+        )
+        assert completed_response.status_code == status.HTTP_200_OK
+        assert completed_response.data["status"] == ReturnRequest.STATUS_COMPLETED
+
+        history_statuses = [
+            entry["status"] for entry in completed_response.data["status_history"]
+        ]
+        assert ReturnRequest.STATUS_REQUESTED in history_statuses
+        assert ReturnRequest.STATUS_REVIEWING in history_statuses
+        assert ReturnRequest.STATUS_COMPLETED in history_statuses

@@ -160,6 +160,7 @@ class OrderStatusHistory(models.Model):
 
 class ReturnRequest(models.Model):
     STATUS_REQUESTED = "requested"
+    STATUS_REVIEWING = "reviewing"
     STATUS_APPROVED = "approved"
     STATUS_REJECTED = "rejected"
     STATUS_RECEIVED = "received"
@@ -167,16 +168,18 @@ class ReturnRequest(models.Model):
     STATUS_CANCELLED = "cancelled"
 
     STATUS_CHOICES = (
-        (STATUS_REQUESTED, "Requested"),
+        (STATUS_REQUESTED, "Return Requested"),
+        (STATUS_REVIEWING, "Reviewing"),
         (STATUS_APPROVED, "Approved"),
         (STATUS_REJECTED, "Rejected"),
         (STATUS_RECEIVED, "Received"),
-        (STATUS_COMPLETED, "Completed"),
+        (STATUS_COMPLETED, "Return Completed"),
         (STATUS_CANCELLED, "Cancelled"),
     )
 
     STATUS_TRANSITIONS = (
-        (STATUS_REQUESTED, (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED)),
+        (STATUS_REQUESTED, (STATUS_REVIEWING, STATUS_CANCELLED)),
+        (STATUS_REVIEWING, (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED)),
         (STATUS_APPROVED, (STATUS_RECEIVED, STATUS_CANCELLED)),
         (STATUS_RECEIVED, (STATUS_COMPLETED,)),
         (STATUS_REJECTED, ()),
@@ -184,7 +187,9 @@ class ReturnRequest(models.Model):
         (STATUS_CANCELLED, ()),
     )
 
-    ACTIVE_STATUSES = frozenset((STATUS_REQUESTED, STATUS_APPROVED, STATUS_RECEIVED))
+    ACTIVE_STATUSES = frozenset(
+        (STATUS_REQUESTED, STATUS_REVIEWING, STATUS_APPROVED, STATUS_RECEIVED)
+    )
 
     order = models.ForeignKey(
         Order, related_name="return_requests", on_delete=models.CASCADE

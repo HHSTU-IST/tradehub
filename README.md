@@ -6,14 +6,14 @@
 
 ### 后端 (Backend)
 
-- **框架**: Django 5.1+
-- **API**: Django Ninja
+- **框架**: Django 6.0+
+- **API**: Django Ninja 1.6+
 - **数据库**: SQLite (开发环境)
 - **依赖管理**: uv
 
 ### 前端 (Frontend)
 
-- **框架**: Vue 3 + TypeScript
+- **框架**: Vue 3 + TypeScript 5
 - **构建工具**: Vite
 - **状态管理**: Pinia
 - **路由**: Vue Router
@@ -50,10 +50,10 @@
   - [x] 待支付、已支付
   - [x] 待发货、待收货
   - [x] 完成
-- [ ] 退货流程
-  - [ ] 申请退货
-  - [ ] 退货审核
-  - [ ] 退货完成
+- [x] 退货流程
+  - [x] 申请退货
+  - [x] 退货审核
+  - [x] 退货完成
 - [x] 微信支付
 - [ ] 支付宝支付
 - [x] 退款
@@ -165,7 +165,7 @@ tradehub/
 - `POST /api/orders/{order_id}/returns/` - 提交退货申请（仅已送达订单）
 - `GET /api/orders/returns/` - 获取退货申请列表（支持 `email`、`order_id` 查询参数）
 - `GET /api/orders/returns/{return_id}/` - 获取退货申请详情
-- `POST /api/orders/returns/{return_id}/status/` - 更新退货申请状态（按流程流转）
+- `POST /api/orders/returns/{return_id}/status/` - 更新退货申请状态（按流程流转：`requested -> reviewing -> approved/rejected -> received -> completed`）
 
 ### 支付管理
 

@@ -399,7 +399,7 @@ interface Order {
   return_requests: ReturnRequest[]
 }
 
-const ACTIVE_RETURN_STATUSES = ['requested', 'approved', 'received']
+const ACTIVE_RETURN_STATUSES = ['requested', 'reviewing', 'approved', 'received']
 
 const loading = ref(false)
 const orders = ref<Order[]>([])
@@ -456,6 +456,8 @@ const returnStatusBadgeClass = (status: string) => {
   switch (status) {
     case 'requested':
       return 'bg-yellow-100 text-yellow-800'
+    case 'reviewing':
+      return 'bg-amber-100 text-amber-800'
     case 'approved':
       return 'bg-blue-100 text-blue-700'
     case 'received':
