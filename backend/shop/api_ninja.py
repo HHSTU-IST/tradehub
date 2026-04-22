@@ -1,15 +1,18 @@
 from typing import Any
 
 from common.ninja_helpers import paginate_queryset, parse_json_body
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, IntegerField, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from ninja import Router
+from orders.models import OrderItem
 
 from .models import Category, Product, ProductComment
 
 router = Router(tags=["shop"])
 API_RESPONSES = {200: Any, 201: Any, 400: Any, 401: Any, 403: Any, 404: Any}
 
-ORDERING_FIELDS = {"price", "created", "name"}
+ORDERING_FIELDS = {"price", "created", "sold_count"}
+PAID_ORDER_STATUSES = frozenset(("paid", "processing", "shipped", "delivered"))
 
 
 def _category_to_dict(category, _request):
@@ -35,6 +38,7 @@ def _product_to_dict(product, request):
         "description": product.description,
         "price": str(product.price),
         "comment_count": int(getattr(product, "comment_count", 0)),
+        "sold_count": int(getattr(product, "sold_count", 0)),
         "average_rating": (
             None if average_rating is None else round(float(average_rating), 2)
         ),
@@ -56,15 +60,38 @@ def _comment_to_dict(comment, _request):
 
 
 def _product_queryset():
+    sold_count_subquery = (
+        OrderItem.objects.filter(
+            product_id=OuterRef("pk"),
+            order__status__in=PAID_ORDER_STATUSES,
+        )
+        .values("product_id")
+        .annotate(total=Sum("quantity"))
+        .values("total")[:1]
+    )
+
     return (
         Product.objects.filter(available=True)
         .select_related("category")
         .annotate(
             comment_count=Count("comments", filter=Q(comments__is_public=True)),
             average_rating=Avg("comments__rating", filter=Q(comments__is_public=True)),
+            sold_count=Coalesce(
+                Subquery(sold_count_subquery, output_field=IntegerField()),
+                Value(0),
+                output_field=IntegerField(),
+            ),
         )
-        .order_by("name")
+        .order_by("-created", "-id")
     )
+
+
+def _apply_product_ordering(request, queryset):
+    ordering = request.GET.get("ordering")
+    if ordering and ordering.lstrip("-") in ORDERING_FIELDS:
+        secondary_ordering = "-id" if ordering.startswith("-") else "id"
+        return queryset.order_by(ordering, secondary_ordering)
+    return queryset
 
 
 def _apply_product_filters(request, queryset):
@@ -79,11 +106,7 @@ def _apply_product_filters(request, queryset):
             | Q(description__icontains=search)
             | Q(category__name__icontains=search)
         )
-
-    ordering = request.GET.get("ordering")
-    if ordering and ordering.lstrip("-") in ORDERING_FIELDS:
-        queryset = queryset.order_by(ordering)
-    return queryset
+    return _apply_product_ordering(request, queryset)
 
 
 @router.get("/categories/", response=API_RESPONSES)
@@ -106,6 +129,7 @@ def products_by_category(request):
     category_slug = request.GET.get("category")
     if category_slug:
         queryset = queryset.filter(category__slug=category_slug)
+    queryset = _apply_product_ordering(request, queryset)
     return paginate_queryset(request, queryset, _product_to_dict)
 
 
@@ -139,10 +163,7 @@ def products_search(request):
     if category_slug:
         queryset = queryset.filter(category__slug=category_slug)
 
-    ordering = request.GET.get("ordering")
-    if ordering and ordering.lstrip("-") in ORDERING_FIELDS:
-        queryset = queryset.order_by(ordering)
-
+    queryset = _apply_product_ordering(request, queryset)
     return paginate_queryset(request, queryset, _product_to_dict)
 
 

@@ -37,10 +37,10 @@
 - [x] 商品评论
 - [x] 商品搜索
 - [x] 商品分类
-- [ ] 商品排序
-  - [ ] 按价格
-  - [ ] 按销量
-  - [ ] 按上架时间
+- [x] 商品排序
+  - [x] 按销量
+  - [x] 按价格
+  - [x] 按上架时间
 - [x] 新品上架
 
 ### 订单管理
@@ -127,11 +127,11 @@ tradehub/
 ### 商品管理
 
 - `GET /api/categories/` - 获取商品分类列表（含分类下可用商品数 `product_count`）
-- `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数）
-- `GET /api/products/search/?q={keyword}` - 商品搜索（支持 `category`、`ordering`、`page` 查询参数）
+- `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
+- `GET /api/products/search/?q={keyword}` - 商品搜索（支持 `category`、`ordering`、`page` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
 - `GET /api/products/new-arrivals/?limit=6` - 获取新品列表（按上架时间倒序，`limit` 范围 `1-50`）
 - `GET /api/products/{id}/` - 获取商品详情
-- `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表
+- `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表（支持 `ordering`、`page` 查询参数）
 - `GET /api/products/{id}/comments/` - 获取商品评论列表
 - `POST /api/products/{id}/comments/` - 发表商品评论（`author_name`、`rating`、`content`）
 

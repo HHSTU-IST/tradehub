@@ -1,6 +1,7 @@
 from common.http_status import status
 from common.testing import APIClient
 from django.test import TestCase
+from orders.models import Order, OrderItem
 
 from shop.models import Category, Product, ProductComment
 
@@ -58,6 +59,60 @@ class ProductBrowseApiTests(TestCase):
             rating=2,
             content="Private moderation comment",
             is_public=False,
+        )
+        paid_order = Order.objects.create(
+            first_name="Paid",
+            last_name="Buyer",
+            email="paid@example.com",
+            address="Paid Street 1",
+            postal_code="200000",
+            city="Shanghai",
+            status=Order.STATUS_PAID,
+            paid=True,
+        )
+        shipped_order = Order.objects.create(
+            first_name="Shipped",
+            last_name="Buyer",
+            email="shipped@example.com",
+            address="Shipped Street 2",
+            postal_code="200001",
+            city="Shanghai",
+            status=Order.STATUS_SHIPPED,
+            paid=True,
+        )
+        cancelled_order = Order.objects.create(
+            first_name="Cancelled",
+            last_name="Buyer",
+            email="cancelled@example.com",
+            address="Cancelled Street 3",
+            postal_code="200002",
+            city="Shanghai",
+            status=Order.STATUS_CANCELLED,
+            paid=False,
+        )
+        OrderItem.objects.create(
+            order=paid_order,
+            product=self.keyboard,
+            price=self.keyboard.price,
+            quantity=3,
+        )
+        OrderItem.objects.create(
+            order=shipped_order,
+            product=self.keyboard,
+            price=self.keyboard.price,
+            quantity=4,
+        )
+        OrderItem.objects.create(
+            order=paid_order,
+            product=self.mouse,
+            price=self.mouse.price,
+            quantity=2,
+        )
+        OrderItem.objects.create(
+            order=cancelled_order,
+            product=self.book,
+            price=self.book.price,
+            quantity=9,
         )
 
     def test_list_products_returns_only_available_products(self):
@@ -145,6 +200,26 @@ class ProductBrowseApiTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
         prices = [float(item["price"]) for item in response.data["results"]]
         assert prices == sorted(prices, reverse=True)
+
+    def test_order_products_by_sales_desc(self):
+        response = self.client.get("/api/products/?ordering=-sold_count")
+        assert response.status_code == status.HTTP_200_OK
+
+        product_ids = [item["id"] for item in response.data["results"]]
+        sold_counts = [item["sold_count"] for item in response.data["results"]]
+
+        assert product_ids[:3] == [self.keyboard.id, self.mouse.id, self.book.id]
+        assert sold_counts[:3] == [7, 2, 0]
+
+    def test_search_products_support_sales_ordering(self):
+        response = self.client.get("/api/products/search/?q=electronics&ordering=sold_count")
+        assert response.status_code == status.HTTP_200_OK
+
+        product_ids = [item["id"] for item in response.data["results"]]
+        sold_counts = [item["sold_count"] for item in response.data["results"]]
+
+        assert product_ids == [self.mouse.id, self.keyboard.id]
+        assert sold_counts == [2, 7]
 
     def test_product_detail_endpoint(self):
         success_response = self.client.get(f"/api/products/{self.keyboard.id}/")

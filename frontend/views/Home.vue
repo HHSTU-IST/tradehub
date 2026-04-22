@@ -63,10 +63,10 @@
           </option>
         </select>
         <select v-model="filters.ordering" class="rounded border border-gray-300 px-3 py-2">
-          <option value="name">Name A-Z</option>
-          <option value="-name">Name Z-A</option>
           <option value="price">Price Low-High</option>
           <option value="-price">Price High-Low</option>
+          <option value="-sold_count">Best Selling</option>
+          <option value="sold_count">Lowest Sales</option>
           <option value="-created">Newest</option>
           <option value="created">Oldest</option>
         </select>
@@ -115,6 +115,7 @@
           <img :src="product.image || fallbackImage" :alt="product.name" class="mb-4 h-48 w-full rounded object-cover">
         </router-link>
         <p class="text-sm text-gray-500">{{ product.category_name }}</p>
+        <p class="mb-1 text-xs text-gray-500">Sold {{ product.sold_count }}</p>
         <h3 class="mb-2 text-lg font-semibold">
           <router-link :to="`/products/${product.id}`" class="hover:text-blue-700">
             {{ product.name }}
@@ -176,6 +177,7 @@ interface Product {
   description: string
   price: number
   image: string | null
+  sold_count: number
 }
 
 const PAGE_SIZE = 20
@@ -200,14 +202,14 @@ const hasPreviousPage = ref(false)
 const filters = reactive({
   search: '',
   category: '',
-  ordering: 'name',
+  ordering: '-created',
 })
 
 const ALLOWED_ORDERING = new Set([
-  'name',
-  '-name',
   'price',
   '-price',
+  'sold_count',
+  '-sold_count',
   '-created',
   'created',
 ])
@@ -288,7 +290,7 @@ const updateRouteQuery = () => {
   if (filters.category) {
     query.category = filters.category
   }
-  if (filters.ordering !== 'name') {
+  if (filters.ordering !== '-created') {
     query.ordering = filters.ordering
   }
   if (currentPage.value > 1) {
@@ -361,6 +363,7 @@ const mapProduct = (product: any): Product => ({
   description: String(product.description || ''),
   price: Number(product.price),
   image: product.image_url || product.image || null,
+  sold_count: Number(product.sold_count || 0),
 })
 
 const fetchNewArrivals = async () => {
@@ -390,7 +393,7 @@ const applyFilters = async () => {
 const resetFilters = async () => {
   filters.search = ''
   filters.category = ''
-  filters.ordering = 'name'
+  filters.ordering = '-created'
   currentPage.value = 1
   updateRouteQuery()
   await fetchProducts()
