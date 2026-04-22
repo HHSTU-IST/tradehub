@@ -81,7 +81,9 @@ class OrderApiTests(TestCase):
 
     def _create_paid_order(self):
         order = self._create_pending_order()
-        create_response = self.client.post(f"/api/orders/{order.id}/wechat-pay/create/", {})
+        create_response = self.client.post(
+            f"/api/orders/{order.id}/wechat-pay/create/", {}
+        )
         out_trade_no = create_response.data["out_trade_no"]
         confirm_response = self.client.post(
             f"/api/orders/{order.id}/wechat-pay/confirm/",
@@ -266,9 +268,7 @@ class OrderApiTests(TestCase):
         assert create_response.data["code"] == "FLASH50"
 
         update_response = self.client.post(
-            f"/api/orders/coupons/{coupon_id}/update/",
-            {"active": False},
-            format="json",
+            f"/api/orders/coupons/{coupon_id}/update/", {"active": False}, format="json"
         )
         assert update_response.status_code == status.HTTP_200_OK
         assert update_response.data["active"] is False

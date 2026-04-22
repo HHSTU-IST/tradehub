@@ -53,4 +53,8 @@ class Favorites:
 
         products = Product.objects.filter(id__in=self.favorites, available=True)
         product_map = {str(product.id): product for product in products}
-        return [product_map[product_id] for product_id in self.favorites if product_id in product_map]
+        return [
+            product_map[product_id]
+            for product_id in self.favorites
+            if product_id in product_map
+        ]

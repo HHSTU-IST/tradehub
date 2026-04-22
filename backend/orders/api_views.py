@@ -35,9 +35,7 @@ from .serializers import (
 )
 
 ORDER_DETAIL_QUERYSET = Order.objects.prefetch_related(
-    "items__product",
-    "status_history",
-    "return_requests__status_history",
+    "items__product", "status_history", "return_requests__status_history"
 )
 RETURN_DETAIL_QUERYSET = ReturnRequest.objects.select_related("order").prefetch_related(
     "status_history"
@@ -51,13 +49,11 @@ REFUND_TTL_SECONDS = 60 * 60
 def _require_admin(request):
     if not request.user.is_authenticated:
         return Response(
-            {"detail": "Authentication required."},
-            status=status.HTTP_401_UNAUTHORIZED,
+            {"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED
         )
     if not request.user.is_staff:
         return Response(
-            {"detail": "Admin access required."},
-            status=status.HTTP_403_FORBIDDEN,
+            {"detail": "Admin access required."}, status=status.HTTP_403_FORBIDDEN
         )
     return None
 
@@ -190,8 +186,7 @@ def coupon_validate(request):
 
     amount = serializer.validated_data["amount"]
     coupon, discount_amount, error_message = _evaluate_coupon(
-        serializer.validated_data["code"],
-        amount,
+        serializer.validated_data["code"], amount
     )
     if coupon is None:
         return Response(
@@ -231,11 +226,12 @@ def order_create(request):
     discount_amount = Decimal("0.00")
 
     if coupon_code.strip():
-        coupon, discount_amount, error_message = _evaluate_coupon(coupon_code, order_total)
+        coupon, discount_amount, error_message = _evaluate_coupon(
+            coupon_code, order_total
+        )
         if coupon is None:
             return Response(
-                {"detail": error_message},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": error_message}, status=status.HTTP_400_BAD_REQUEST
             )
 
     order = serializer.save(
@@ -389,7 +385,9 @@ def return_list(request):
     if order_id:
         queryset = queryset.filter(order_id=order_id)
 
-    serializer = ReturnRequestSerializer(queryset, many=True, context={"request": request})
+    serializer = ReturnRequestSerializer(
+        queryset, many=True, context={"request": request}
+    )
     return Response(serializer.data)
 
 
@@ -404,7 +402,9 @@ def return_detail(request, return_id):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def return_update_status(request, return_id):
-    return_request = get_object_or_404(ReturnRequest.objects.select_related("order"), id=return_id)
+    return_request = get_object_or_404(
+        ReturnRequest.objects.select_related("order"), id=return_id
+    )
     serializer = ReturnRequestStatusUpdateSerializer(
         data=request.data, context={"return_request": return_request}
     )
@@ -425,9 +425,7 @@ def return_update_status(request, return_id):
     if has_changed:
         return_request.save(update_fields=["status", "status_note", "updated"])
         ReturnStatusHistory.objects.create(
-            return_request=return_request,
-            status=return_request.status,
-            note=note,
+            return_request=return_request, status=return_request.status, note=note
         )
 
     refreshed = get_object_or_404(RETURN_DETAIL_QUERYSET, id=return_id)
@@ -442,16 +440,11 @@ def wechat_pay_create(request, order_id):
 
     if order.paid:
         return Response(
-            {"detail": "Order is already paid."},
-            status=status.HTTP_400_BAD_REQUEST,
+            {"detail": "Order is already paid."}, status=status.HTTP_400_BAD_REQUEST
         )
     if order.status != Order.STATUS_PENDING:
         return Response(
-            {
-                "detail": (
-                    "WeChat payment can only be created for pending orders."
-                )
-            },
+            {"detail": ("WeChat payment can only be created for pending orders.")},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
@@ -569,9 +562,7 @@ def wechat_pay_confirm(request, order_id):
         changed_fields.extend(["updated"])
         order.save(update_fields=changed_fields)
         OrderStatusHistory.objects.create(
-            order=order,
-            status=order.status,
-            note=order.status_note,
+            order=order, status=order.status, note=order.status_note
         )
 
     return Response(_serialize_wechat_payment(order, payment_session))
@@ -603,8 +594,7 @@ def refund_create(request, order_id):
     existing_refund_session = cache.get(cache_key)
     if existing_refund_session and existing_refund_session.get("status") == "pending":
         return Response(
-            _serialize_refund(order, existing_refund_session),
-            status=status.HTTP_200_OK,
+            _serialize_refund(order, existing_refund_session), status=status.HTTP_200_OK
         )
     if existing_refund_session and existing_refund_session.get("status") == "success":
         return Response(
@@ -626,7 +616,9 @@ def refund_create(request, order_id):
         "refunded_at": None,
     }
     cache.set(cache_key, refund_session, REFUND_TTL_SECONDS)
-    return Response(_serialize_refund(order, refund_session), status=status.HTTP_201_CREATED)
+    return Response(
+        _serialize_refund(order, refund_session), status=status.HTTP_201_CREATED
+    )
 
 
 @api_view(["GET"])
@@ -708,9 +700,7 @@ def refund_confirm(request, order_id):
         changed_fields.append("updated")
         order.save(update_fields=changed_fields)
         OrderStatusHistory.objects.create(
-            order=order,
-            status=order.status,
-            note=order.status_note,
+            order=order, status=order.status, note=order.status_note
         )
 
     return Response(_serialize_refund(order, refund_session), status=status.HTTP_200_OK)

@@ -26,7 +26,9 @@ def _build_product_payload(product, request):
 @permission_classes([AllowAny])
 def favorites_detail(request):
     favorites = Favorites(request)
-    items = [_build_product_payload(product, request) for product in favorites.get_products()]
+    items = [
+        _build_product_payload(product, request) for product in favorites.get_products()
+    ]
     return Response(
         {
             "items": items,

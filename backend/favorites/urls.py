@@ -10,6 +10,8 @@ urlpatterns = [
     path(
         "remove/<int:product_id>/", api_views.favorites_remove, name="favorites_remove"
     ),
-    path("toggle/<int:product_id>/", api_views.favorites_toggle, name="favorites_toggle"),
+    path(
+        "toggle/<int:product_id>/", api_views.favorites_toggle, name="favorites_toggle"
+    ),
     path("clear/", api_views.favorites_clear, name="favorites_clear"),
 ]
