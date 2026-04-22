@@ -31,7 +31,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     )
     serializer_class = ProductSerializer
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)
-    search_fields = ("name", "description")
+    search_fields = ("name", "description", "category__name")
     ordering_fields = ("price", "created", "name")
     ordering = ("name",)
 
@@ -56,6 +56,33 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             return self.get_paginated_response(serializer.data)
 
         serializer = self.get_serializer(products, many=True)
+        return Response(serializer.data)
+
+    @action(detail=False, methods=["get"])
+    def search(self, request):
+        keyword = request.query_params.get("q", "").strip()
+        if not keyword:
+            return Response(
+                {"detail": "Query parameter 'q' is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        queryset = self.get_queryset().filter(
+            Q(name__icontains=keyword)
+            | Q(description__icontains=keyword)
+            | Q(category__name__icontains=keyword)
+        )
+
+        ordering = request.query_params.get("ordering")
+        if ordering and ordering.lstrip("-") in self.ordering_fields:
+            queryset = queryset.order_by(ordering)
+
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
     @action(detail=True, methods=["get", "post"])

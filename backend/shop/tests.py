@@ -106,6 +106,23 @@ class ProductBrowseApiTests(TestCase):
         assert response.data["count"] == 1
         assert response.data["results"][0]["id"] == self.book.id
 
+    def test_search_products_by_category_name(self):
+        response = self.client.get("/api/products/?search=electronics")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert set(product_ids) == {self.keyboard.id, self.mouse.id}
+
+    def test_search_endpoint_by_keyword(self):
+        response = self.client.get("/api/products/search/?q=mouse")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["count"] == 1
+        assert response.data["results"][0]["id"] == self.mouse.id
+
+    def test_search_endpoint_requires_keyword(self):
+        response = self.client.get("/api/products/search/")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["detail"] == "Query parameter 'q' is required."
+
     def test_order_products_by_price_desc(self):
         response = self.client.get("/api/products/?ordering=-price")
         assert response.status_code == status.HTTP_200_OK

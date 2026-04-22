@@ -314,20 +314,22 @@ const initializeFiltersFromRoute = () => {
 const fetchProducts = async () => {
   loading.value = true
   error.value = ''
+  const normalizedSearch = filters.search.trim()
 
   const params: Record<string, string | number> = {
     page: currentPage.value,
     ordering: filters.ordering,
   }
-  if (filters.search.trim()) {
-    params.search = filters.search.trim()
+  const endpoint = normalizedSearch ? '/products/search/' : '/products/'
+  if (normalizedSearch) {
+    params.q = normalizedSearch
   }
   if (filters.category) {
     params.category = filters.category
   }
 
   try {
-    const response = await api.get('/products/', { params })
+    const response = await api.get(endpoint, { params })
     const payload = normalizeCollection(response.data)
     products.value = payload.results.map((product: any) => ({
       id: Number(product.id),
