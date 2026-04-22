@@ -4,9 +4,11 @@ from .models import Category, Product, ProductComment
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    product_count = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Category
-        fields = ("id", "name", "slug")
+        fields = ("id", "name", "slug", "product_count")
 
 
 class ProductSerializer(serializers.ModelSerializer):

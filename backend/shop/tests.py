@@ -76,6 +76,30 @@ class ProductBrowseApiTests(TestCase):
         product_ids = [item["id"] for item in response.data["results"]]
         assert set(product_ids) == {self.keyboard.id, self.mouse.id}
 
+    def test_list_categories_with_available_product_count(self):
+        response = self.client.get("/api/categories/")
+        assert response.status_code == status.HTTP_200_OK
+
+        category_map = {
+            item["slug"]: {
+                "name": item["name"],
+                "product_count": item["product_count"],
+            }
+            for item in response.data["results"]
+        }
+
+        assert category_map["electronics"]["name"] == "Electronics"
+        assert category_map["electronics"]["product_count"] == 2
+        assert category_map["books"]["name"] == "Books"
+        assert category_map["books"]["product_count"] == 1
+
+    def test_list_products_by_category_action(self):
+        response = self.client.get("/api/products/by_category/?category=books")
+        assert response.status_code == status.HTTP_200_OK
+
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert product_ids == [self.book.id]
+
     def test_search_products_by_name_or_description(self):
         response = self.client.get("/api/products/?search=django")
         assert response.status_code == status.HTTP_200_OK

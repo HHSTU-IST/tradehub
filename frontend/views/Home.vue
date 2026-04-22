@@ -49,8 +49,33 @@
       </div>
     </form>
 
+    <div class="rounded-lg border border-gray-200 bg-white p-4">
+      <p class="mb-3 text-sm font-semibold text-gray-700">Browse by Category</p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          @click="selectCategory('')"
+          :disabled="loading"
+          class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
+          :class="!filters.category ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'"
+        >
+          All Categories ({{ totalCategoryProducts }})
+        </button>
+        <button
+          v-for="category in categories"
+          :key="category.id"
+          @click="selectCategory(category.slug)"
+          :disabled="loading"
+          class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
+          :class="filters.category === category.slug ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'"
+        >
+          {{ category.name }} ({{ category.product_count }})
+        </button>
+      </div>
+    </div>
+
     <p class="text-sm text-gray-600">
       Showing {{ pageStart }}-{{ pageEnd }} of {{ totalCount }} products
+      <span class="ml-2">· Category: {{ selectedCategoryLabel }}</span>
     </p>
 
     <div v-if="loading" class="py-10 text-center">Loading products...</div>
@@ -127,6 +152,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import api from '@/api'
 import { useCartStore } from '@/stores/cart'
@@ -136,6 +162,7 @@ interface Category {
   id: number
   name: string
   slug: string
+  product_count: number
 }
 
 interface Product {
@@ -151,6 +178,8 @@ const PAGE_SIZE = 20
 const fallbackImage = 'https://placehold.co/600x400?text=Product'
 const cartStore = useCartStore()
 const favoritesStore = useFavoritesStore()
+const route = useRoute()
+const router = useRouter()
 
 const loading = ref(true)
 const error = ref('')
@@ -167,6 +196,15 @@ const filters = reactive({
   ordering: 'name',
 })
 
+const ALLOWED_ORDERING = new Set([
+  'name',
+  '-name',
+  'price',
+  '-price',
+  '-created',
+  'created',
+])
+
 const pageStart = computed(() => {
   if (totalCount.value === 0) {
     return 0
@@ -179,6 +217,18 @@ const pageEnd = computed(() => {
     return 0
   }
   return Math.min(currentPage.value * PAGE_SIZE, totalCount.value)
+})
+
+const totalCategoryProducts = computed(() =>
+  categories.value.reduce((total, category) => total + category.product_count, 0)
+)
+
+const selectedCategoryLabel = computed(() => {
+  if (!filters.category) {
+    return 'All Categories'
+  }
+  const current = categories.value.find((item) => item.slug === filters.category)
+  return current?.name || filters.category
 })
 
 const normalizeCollection = (data: unknown) => {
@@ -214,10 +264,50 @@ const fetchCategories = async () => {
       id: Number(category.id),
       name: String(category.name),
       slug: String(category.slug),
+      product_count: Number(category.product_count || 0),
     }))
   } catch (err) {
     console.error('Failed to load categories:', err)
     categories.value = []
+  }
+}
+
+const updateRouteQuery = () => {
+  const query: Record<string, string> = {}
+  const normalizedSearch = filters.search.trim()
+  if (normalizedSearch) {
+    query.search = normalizedSearch
+  }
+  if (filters.category) {
+    query.category = filters.category
+  }
+  if (filters.ordering !== 'name') {
+    query.ordering = filters.ordering
+  }
+  if (currentPage.value > 1) {
+    query.page = String(currentPage.value)
+  }
+  void router.replace({ query })
+}
+
+const initializeFiltersFromRoute = () => {
+  if (typeof route.query.search === 'string') {
+    filters.search = route.query.search
+  }
+  if (typeof route.query.category === 'string') {
+    filters.category = route.query.category
+  }
+  if (
+    typeof route.query.ordering === 'string' &&
+    ALLOWED_ORDERING.has(route.query.ordering)
+  ) {
+    filters.ordering = route.query.ordering
+  }
+  if (typeof route.query.page === 'string') {
+    const parsed = Number.parseInt(route.query.page, 10)
+    if (Number.isInteger(parsed) && parsed > 0) {
+      currentPage.value = parsed
+    }
   }
 }
 
@@ -264,6 +354,7 @@ const fetchProducts = async () => {
 
 const applyFilters = async () => {
   currentPage.value = 1
+  updateRouteQuery()
   await fetchProducts()
 }
 
@@ -272,6 +363,14 @@ const resetFilters = async () => {
   filters.category = ''
   filters.ordering = 'name'
   currentPage.value = 1
+  updateRouteQuery()
+  await fetchProducts()
+}
+
+const selectCategory = async (categorySlug: string) => {
+  filters.category = categorySlug
+  currentPage.value = 1
+  updateRouteQuery()
   await fetchProducts()
 }
 
@@ -280,6 +379,7 @@ const goToPreviousPage = async () => {
     return
   }
   currentPage.value -= 1
+  updateRouteQuery()
   await fetchProducts()
 }
 
@@ -288,6 +388,7 @@ const goToNextPage = async () => {
     return
   }
   currentPage.value += 1
+  updateRouteQuery()
   await fetchProducts()
 }
 
@@ -312,6 +413,7 @@ const toggleFavorite = async (product: Product) => {
 }
 
 onMounted(() => {
+  initializeFiltersFromRoute()
   Promise.all([fetchCategories(), fetchProducts(), favoritesStore.loadFavorites()])
 })
 </script>

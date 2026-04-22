@@ -13,7 +13,9 @@ from .serializers import (
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = Category.objects.all()
+    queryset = Category.objects.annotate(
+        product_count=Count("products", filter=Q(products__available=True))
+    ).order_by("name")
     serializer_class = CategorySerializer
 
 
@@ -25,6 +27,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             comment_count=Count("comments", filter=Q(comments__is_public=True)),
             average_rating=Avg("comments__rating", filter=Q(comments__is_public=True)),
         )
+        .order_by("name")
     )
     serializer_class = ProductSerializer
     filter_backends = (filters.SearchFilter, filters.OrderingFilter)

@@ -34,7 +34,7 @@
   - [x] 商品详情
   - [x] 商品评论
   - [ ] 商品搜索
-  - [ ] 商品分类
+  - [x] 商品分类
   - [ ] 新品上架
 - 订单管理
   - [x] 购物车
@@ -107,8 +107,10 @@ tradehub/
 
 ### 商品管理
 
+- `GET /api/categories/` - 获取商品分类列表（含分类下可用商品数 `product_count`）
 - `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数）
 - `GET /api/products/{id}/` - 获取商品详情
+- `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表
 - `GET /api/products/{id}/comments/` - 获取商品评论列表
 - `POST /api/products/{id}/comments/` - 发表商品评论（`author_name`、`rating`、`content`）
 
