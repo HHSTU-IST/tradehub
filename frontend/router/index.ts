@@ -8,6 +8,7 @@ import ProductDetail from '@/views/ProductDetail.vue'
 import ScanLogin from '@/views/ScanLogin.vue'
 import ScanLoginConfirm from '@/views/ScanLoginConfirm.vue'
 import Profile from '@/views/Profile.vue'
+import Addresses from '@/views/Addresses.vue'
 
 const router = createRouter({
     history: createWebHistory(),
@@ -56,6 +57,11 @@ const router = createRouter({
             path: '/profile',
             name: 'Profile',
             component: Profile,
+        },
+        {
+            path: '/addresses',
+            name: 'Addresses',
+            component: Addresses,
         },
     ],
 })

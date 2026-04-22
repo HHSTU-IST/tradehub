@@ -26,7 +26,7 @@
   - [x] 多用户注册
   - [x] 扫描登录
   - [x] 个人中心
-  - [ ] 收货地址
+  - [x] 收货地址
 - 个人体验
   - [x] 商品收藏
 - 商品管理
@@ -154,6 +154,11 @@ tradehub/
 - `POST /api/auth/register/` - 用户注册（支持多个不同账号）
 - `POST /api/auth/profile/` - 获取个人中心资料（`username`）
 - `POST /api/auth/profile/update/` - 更新个人资料（`username`、`current_password`、`email`、`first_name`、`last_name`）
+- `GET /api/auth/addresses/?username={username}` - 获取收货地址列表
+- `POST /api/auth/addresses/` - 新增收货地址（`username`、`current_password`、`recipient_name`、`phone`、`province`、`city`、`district`、`address_line`、`postal_code`、`is_default`）
+- `POST /api/auth/addresses/{address_id}/update/` - 更新收货地址（`username`、`current_password` + 可选地址字段）
+- `POST /api/auth/addresses/{address_id}/delete/` - 删除收货地址（`username`、`current_password`）
+- `POST /api/auth/addresses/{address_id}/default/` - 设置默认收货地址（`username`、`current_password`）
 - `POST /api/auth/scan-login/session/` - 创建扫码登录会话
 - `GET /api/auth/scan-login/status/{session_id}/` - 查询扫码登录状态
 - `POST /api/auth/scan-login/confirm/` - 移动端确认扫码（`username`、`password`）

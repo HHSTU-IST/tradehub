@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from users.api_views import _session_cache_key
+from users.models import ShippingAddress
 
 User = get_user_model()
 
@@ -299,3 +300,184 @@ class UserProfileTests(APITestCase):
             response.data["email"][0]
             == "Email is already registered by another account."
         )
+
+
+class ShippingAddressTests(APITestCase):
+    def setUp(self):
+        self.password = "Address" + "Pass123!"
+        self.user = User.objects.create_user(
+            username="address_user",
+            email="address@example.com",
+            password=self.password,
+        )
+
+    def test_list_addresses(self):
+        ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Alice",
+            phone="13800000000",
+            province="Shanghai",
+            city="Shanghai",
+            district="Pudong",
+            address_line="Road 1",
+            is_default=True,
+        )
+
+        response = self.client.get(
+            "/api/auth/addresses/",
+            {"username": self.user.username},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data["addresses"]) == 1
+        assert response.data["addresses"][0]["recipient_name"] == "Alice"
+
+    def test_create_address_auto_default_when_first_address(self):
+        response = self.client.post(
+            "/api/auth/addresses/",
+            {
+                "username": self.user.username,
+                "current_password": self.password,
+                "recipient_name": "Bob",
+                "phone": "13900000000",
+                "province": "Zhejiang",
+                "city": "Hangzhou",
+                "district": "Xihu",
+                "address_line": "Street 2",
+                "postal_code": "310000",
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["address"]["is_default"] is True
+
+    def test_create_default_address_resets_previous_default(self):
+        first_address = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Default 1",
+            phone="13800000001",
+            province="Shanghai",
+            city="Shanghai",
+            district="Minhang",
+            address_line="No.1",
+            is_default=True,
+        )
+
+        response = self.client.post(
+            "/api/auth/addresses/",
+            {
+                "username": self.user.username,
+                "current_password": self.password,
+                "recipient_name": "Default 2",
+                "phone": "13800000002",
+                "province": "Shanghai",
+                "city": "Shanghai",
+                "district": "Pudong",
+                "address_line": "No.2",
+                "is_default": True,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        first_address.refresh_from_db()
+        assert first_address.is_default is False
+        assert response.data["address"]["is_default"] is True
+
+    def test_set_default_address(self):
+        first_address = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Default",
+            phone="13800000003",
+            province="Shanghai",
+            city="Shanghai",
+            district="Xuhui",
+            address_line="No.3",
+            is_default=True,
+        )
+        second_address = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Secondary",
+            phone="13800000004",
+            province="Shanghai",
+            city="Shanghai",
+            district="Jingan",
+            address_line="No.4",
+            is_default=False,
+        )
+
+        response = self.client.post(
+            f"/api/auth/addresses/{second_address.id}/default/",
+            {
+                "username": self.user.username,
+                "current_password": self.password,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        first_address.refresh_from_db()
+        second_address.refresh_from_db()
+        assert first_address.is_default is False
+        assert second_address.is_default is True
+
+    def test_delete_default_address_promotes_latest_address(self):
+        old_default = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Default",
+            phone="13800000005",
+            province="Shanghai",
+            city="Shanghai",
+            district="Putuo",
+            address_line="No.5",
+            is_default=True,
+        )
+        candidate = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Candidate",
+            phone="13800000006",
+            province="Shanghai",
+            city="Shanghai",
+            district="Yangpu",
+            address_line="No.6",
+            is_default=False,
+        )
+
+        response = self.client.post(
+            f"/api/auth/addresses/{old_default.id}/delete/",
+            {
+                "username": self.user.username,
+                "current_password": self.password,
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        candidate.refresh_from_db()
+        assert candidate.is_default is True
+
+    def test_update_reject_invalid_password(self):
+        address = ShippingAddress.objects.create(
+            user=self.user,
+            recipient_name="Alice",
+            phone="13800000007",
+            province="Shanghai",
+            city="Shanghai",
+            district="Pudong",
+            address_line="No.7",
+            is_default=True,
+        )
+
+        response = self.client.post(
+            f"/api/auth/addresses/{address.id}/update/",
+            {
+                "username": self.user.username,
+                "current_password": "wrong-password",
+                "recipient_name": "Updated Name",
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["current_password"][0] == "Current password is incorrect."

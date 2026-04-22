@@ -9,6 +9,26 @@ urlpatterns = [
     path("profile/", api_views.profile_detail, name="profile_detail"),
     path("profile/update/", api_views.profile_update, name="profile_update"),
     path(
+        "addresses/",
+        api_views.shipping_address_list_create,
+        name="shipping_address_list_create",
+    ),
+    path(
+        "addresses/<int:address_id>/update/",
+        api_views.shipping_address_update,
+        name="shipping_address_update",
+    ),
+    path(
+        "addresses/<int:address_id>/delete/",
+        api_views.shipping_address_delete,
+        name="shipping_address_delete",
+    ),
+    path(
+        "addresses/<int:address_id>/default/",
+        api_views.shipping_address_set_default,
+        name="shipping_address_set_default",
+    ),
+    path(
         "scan-login/session/",
         api_views.create_scan_login_session,
         name="create_scan_login_session",

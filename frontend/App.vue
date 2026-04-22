@@ -12,6 +12,7 @@
             <router-link to="/cart" class="text-gray-600 hover:text-gray-900">Cart</router-link>
             <router-link to="/orders" class="text-gray-600 hover:text-gray-900">Orders</router-link>
             <router-link to="/profile" class="text-gray-600 hover:text-gray-900">Profile</router-link>
+            <router-link to="/addresses" class="text-gray-600 hover:text-gray-900">Addresses</router-link>
             <router-link to="/scan-login" class="text-gray-600 hover:text-gray-900">Scan Login</router-link>
             <router-link to="/register" class="text-gray-600 hover:text-gray-900">Register</router-link>
           </nav>

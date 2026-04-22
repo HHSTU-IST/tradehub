@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from django.contrib.auth import authenticate, get_user_model, login
 from django.core.cache import cache
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from orders.models import Order
 from rest_framework import status
@@ -11,9 +12,15 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .models import ShippingAddress
 from .serializers import (
+    AddressListQuerySerializer,
     ScanLoginCompleteSerializer,
     ScanLoginConfirmSerializer,
+    ShippingAddressCreateSerializer,
+    ShippingAddressSerializer,
+    ShippingAddressUpdateSerializer,
+    UserCredentialSerializer,
     UserProfileQuerySerializer,
     UserProfileSerializer,
     UserProfileUpdateSerializer,
@@ -237,6 +244,26 @@ def _build_user_profile_response(user):
     return profile
 
 
+def _set_default_address(user, address):
+    ShippingAddress.objects.filter(user=user).exclude(id=address.id).update(is_default=False)
+    if not address.is_default:
+        address.is_default = True
+        address.save(update_fields=["is_default"])
+
+
+def _ensure_default_address_exists(user):
+    has_default = ShippingAddress.objects.filter(user=user, is_default=True).exists()
+    if has_default:
+        return
+
+    fallback_address = (
+        ShippingAddress.objects.filter(user=user).order_by("-updated_at", "-id").first()
+    )
+    if fallback_address is not None:
+        fallback_address.is_default = True
+        fallback_address.save(update_fields=["is_default"])
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def profile_detail(request):
@@ -285,5 +312,139 @@ def profile_update(request):
             "message": "Profile updated successfully.",
             "user": _build_user_profile_response(user),
         },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET", "POST"])
+@permission_classes([AllowAny])
+def shipping_address_list_create(request):
+    if request.method == "GET":
+        query_serializer = AddressListQuerySerializer(data=request.query_params)
+        query_serializer.is_valid(raise_exception=True)
+
+        username = query_serializer.validated_data["username"]
+        try:
+            user = User.objects.get(username__iexact=username)
+        except User.DoesNotExist:
+            return Response(
+                {"detail": "User not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        queryset = ShippingAddress.objects.filter(user=user)
+        result = ShippingAddressSerializer(queryset, many=True)
+        return Response({"addresses": result.data}, status=status.HTTP_200_OK)
+
+    serializer = ShippingAddressCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data["user"]
+    has_address = ShippingAddress.objects.filter(user=user).exists()
+    should_be_default = serializer.validated_data["is_default"] or not has_address
+
+    address = ShippingAddress.objects.create(
+        user=user,
+        recipient_name=serializer.validated_data["recipient_name"],
+        phone=serializer.validated_data["phone"],
+        province=serializer.validated_data["province"],
+        city=serializer.validated_data["city"],
+        district=serializer.validated_data.get("district", ""),
+        address_line=serializer.validated_data["address_line"],
+        postal_code=serializer.validated_data.get("postal_code", ""),
+        is_default=should_be_default,
+    )
+    if should_be_default:
+        _set_default_address(user, address)
+
+    result = ShippingAddressSerializer(address)
+    return Response(
+        {"message": "Shipping address created successfully.", "address": result.data},
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def shipping_address_update(request, address_id):
+    serializer = ShippingAddressUpdateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data["user"]
+    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    next_default = serializer.validated_data.get("is_default")
+    if next_default is False and address.is_default:
+        return Response(
+            {
+                "detail": (
+                    "Default address cannot be unset directly. "
+                    "Set another address as default instead."
+                )
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    update_fields = []
+    editable_fields = ShippingAddressUpdateSerializer.EDITABLE_FIELDS
+    for field in editable_fields:
+        if field not in serializer.validated_data or field == "is_default":
+            continue
+
+        next_value = serializer.validated_data[field]
+        if getattr(address, field) != next_value:
+            setattr(address, field, next_value)
+            update_fields.append(field)
+
+    if next_default and not address.is_default:
+        address.is_default = True
+        update_fields.append("is_default")
+
+    if update_fields:
+        address.save(update_fields=update_fields)
+
+    if next_default:
+        _set_default_address(user, address)
+    else:
+        _ensure_default_address_exists(user)
+
+    result = ShippingAddressSerializer(address)
+    return Response(
+        {"message": "Shipping address updated successfully.", "address": result.data},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def shipping_address_delete(request, address_id):
+    serializer = UserCredentialSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data["user"]
+    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    was_default = address.is_default
+    address.delete()
+    if was_default:
+        _ensure_default_address_exists(user)
+
+    return Response(
+        {"message": "Shipping address deleted successfully."},
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def shipping_address_set_default(request, address_id):
+    serializer = UserCredentialSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+
+    user = serializer.validated_data["user"]
+    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    _set_default_address(user, address)
+
+    result = ShippingAddressSerializer(address)
+    return Response(
+        {"message": "Default address updated successfully.", "address": result.data},
         status=status.HTTP_200_OK,
     )
