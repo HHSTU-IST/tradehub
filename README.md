@@ -27,6 +27,7 @@
   - [x] 扫描登录
   - [x] 个人中心
   - [x] 收货地址
+  - [x] 管理员登录
 - 个人体验
   - [x] 商品收藏
 - 商品管理
@@ -35,7 +36,7 @@
   - [x] 商品评论
   - [x] 商品搜索
   - [x] 商品分类
-  - [ ] 新品上架
+  - [x] 新品上架
 - 订单管理
   - [x] 购物车
   - [x] 订单状态跟踪
@@ -43,8 +44,6 @@
   - [x] 微信支付
   - [ ] 支付宝支付
   - [x] 退款
-- 后台管理
-  - [x] 管理员登录
 
 ## 🚀 快速开始
 
@@ -109,6 +108,7 @@ tradehub/
 - `GET /api/categories/` - 获取商品分类列表（含分类下可用商品数 `product_count`）
 - `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数）
 - `GET /api/products/search/?q={keyword}` - 商品搜索（支持 `category`、`ordering`、`page` 查询参数）
+- `GET /api/products/new-arrivals/?limit=6` - 获取新品列表（按上架时间倒序，`limit` 范围 `1-50`）
 - `GET /api/products/{id}/` - 获取商品详情
 - `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表
 - `GET /api/products/{id}/comments/` - 获取商品评论列表

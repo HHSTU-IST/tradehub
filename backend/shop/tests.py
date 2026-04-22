@@ -100,6 +100,23 @@ class ProductBrowseApiTests(TestCase):
         product_ids = [item["id"] for item in response.data["results"]]
         assert product_ids == [self.book.id]
 
+    def test_new_arrivals_returns_latest_available_products(self):
+        response = self.client.get("/api/products/new-arrivals/?limit=2")
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.data) == 2
+
+        product_ids = [item["id"] for item in response.data]
+        assert product_ids == [self.book.id, self.mouse.id]
+        assert self.unavailable_product.id not in product_ids
+
+    def test_new_arrivals_reject_invalid_limit(self):
+        response = self.client.get("/api/products/new-arrivals/?limit=0")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["detail"]
+            == "Query parameter 'limit' must be between 1 and 50."
+        )
+
     def test_search_products_by_name_or_description(self):
         response = self.client.get("/api/products/?search=django")
         assert response.status_code == status.HTTP_200_OK

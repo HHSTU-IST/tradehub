@@ -7,14 +7,55 @@
       </router-link>
     </div>
 
+    <div class="rounded-lg border border-gray-200 bg-white p-4">
+      <div class="mb-3 flex items-center justify-between">
+        <p class="text-sm font-semibold text-gray-700">New Arrivals</p>
+        <button @click="fetchNewArrivals" :disabled="loadingNewArrivals"
+          class="rounded border border-gray-300 px-3 py-1 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+          {{ loadingNewArrivals ? 'Loading...' : 'Refresh' }}
+        </button>
+      </div>
+
+      <p v-if="newArrivalsError" class="text-sm text-red-600">{{ newArrivalsError }}</p>
+      <p v-else-if="loadingNewArrivals" class="text-sm text-gray-600">Loading new arrivals...</p>
+      <p v-else-if="newArrivals.length === 0" class="text-sm text-gray-600">No new arrivals yet.</p>
+
+      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <article v-for="product in newArrivals" :key="`new-${product.id}`" class="rounded border border-gray-200 p-3">
+          <router-link :to="`/products/${product.id}`" class="block">
+            <img :src="product.image || fallbackImage" :alt="product.name"
+              class="mb-3 h-36 w-full rounded object-cover">
+          </router-link>
+          <div class="mb-2 flex items-center justify-between">
+            <p class="text-xs text-gray-500">{{ product.category_name }}</p>
+            <span class="rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
+              NEW
+            </span>
+          </div>
+          <h3 class="text-sm font-semibold">
+            <router-link :to="`/products/${product.id}`" class="hover:text-blue-700">
+              {{ product.name }}
+            </router-link>
+          </h3>
+          <p class="mt-2 text-sm font-bold text-blue-600">${{ product.price.toFixed(2) }}</p>
+          <div class="mt-3 flex gap-2">
+            <button @click="toggleFavorite(product)" class="flex-1 rounded border px-3 py-2 text-xs hover:bg-gray-50"
+              :class="favoritesStore.isFavorite(product.id) ? 'border-red-400 text-red-600' : 'border-gray-300 text-gray-700'">
+              {{ favoritesStore.isFavorite(product.id) ? 'Favorited' : 'Favorite' }}
+            </button>
+            <button @click="addToCart(product)"
+              class="flex-1 rounded bg-blue-600 px-3 py-2 text-xs text-white hover:bg-blue-700">
+              Add to Cart
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+
     <form class="rounded-lg border border-gray-200 bg-white p-4" @submit.prevent="applyFilters">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <input
-          v-model="filters.search"
-          type="text"
-          placeholder="Search products..."
-          class="rounded border border-gray-300 px-3 py-2"
-        >
+        <input v-model="filters.search" type="text" placeholder="Search products..."
+          class="rounded border border-gray-300 px-3 py-2">
         <select v-model="filters.category" class="rounded border border-gray-300 px-3 py-2">
           <option value="">All Categories</option>
           <option v-for="category in categories" :key="category.id" :value="category.slug">
@@ -30,19 +71,12 @@
           <option value="created">Oldest</option>
         </select>
         <div class="flex gap-2">
-          <button
-            type="submit"
-            :disabled="loading"
-            class="flex-1 rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-          >
+          <button type="submit" :disabled="loading"
+            class="flex-1 rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50">
             Search
           </button>
-          <button
-            type="button"
-            @click="resetFilters"
-            :disabled="loading"
-            class="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
+          <button type="button" @click="resetFilters" :disabled="loading"
+            class="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
             Reset
           </button>
         </div>
@@ -52,22 +86,14 @@
     <div class="rounded-lg border border-gray-200 bg-white p-4">
       <p class="mb-3 text-sm font-semibold text-gray-700">Browse by Category</p>
       <div class="flex flex-wrap gap-2">
-        <button
-          @click="selectCategory('')"
-          :disabled="loading"
+        <button @click="selectCategory('')" :disabled="loading"
           class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
-          :class="!filters.category ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'"
-        >
+          :class="!filters.category ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'">
           All Categories ({{ totalCategoryProducts }})
         </button>
-        <button
-          v-for="category in categories"
-          :key="category.id"
-          @click="selectCategory(category.slug)"
-          :disabled="loading"
-          class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
-          :class="filters.category === category.slug ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'"
-        >
+        <button v-for="category in categories" :key="category.id" @click="selectCategory(category.slug)"
+          :disabled="loading" class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
+          :class="filters.category === category.slug ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'">
           {{ category.name }} ({{ category.product_count }})
         </button>
       </div>
@@ -84,17 +110,9 @@
       No products found. Try adjusting your filters.
     </div>
     <div v-else class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      <article
-        v-for="product in products"
-        :key="product.id"
-        class="rounded-lg bg-white p-6 shadow"
-      >
+      <article v-for="product in products" :key="product.id" class="rounded-lg bg-white p-6 shadow">
         <router-link :to="`/products/${product.id}`" class="block">
-          <img
-            :src="product.image || fallbackImage"
-            :alt="product.name"
-            class="mb-4 h-48 w-full rounded object-cover"
-          >
+          <img :src="product.image || fallbackImage" :alt="product.name" class="mb-4 h-48 w-full rounded object-cover">
         </router-link>
         <p class="text-sm text-gray-500">{{ product.category_name }}</p>
         <h3 class="mb-2 text-lg font-semibold">
@@ -106,23 +124,15 @@
         <div class="flex items-center justify-between gap-2">
           <span class="text-xl font-bold text-blue-600">${{ product.price.toFixed(2) }}</span>
           <div class="flex gap-2">
-            <router-link
-              :to="`/products/${product.id}`"
-              class="rounded border border-gray-300 px-3 py-2 text-gray-700 hover:bg-gray-50"
-            >
+            <router-link :to="`/products/${product.id}`"
+              class="rounded border border-gray-300 px-3 py-2 text-gray-700 hover:bg-gray-50">
               Details
             </router-link>
-            <button
-              @click="toggleFavorite(product)"
-              class="rounded border px-3 py-2 hover:bg-gray-50"
-              :class="favoritesStore.isFavorite(product.id) ? 'border-red-400 text-red-600' : 'border-gray-300 text-gray-700'"
-            >
+            <button @click="toggleFavorite(product)" class="rounded border px-3 py-2 hover:bg-gray-50"
+              :class="favoritesStore.isFavorite(product.id) ? 'border-red-400 text-red-600' : 'border-gray-300 text-gray-700'">
               {{ favoritesStore.isFavorite(product.id) ? 'Favorited' : 'Favorite' }}
             </button>
-            <button
-              @click="addToCart(product)"
-              class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-            >
+            <button @click="addToCart(product)" class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">
               Add to Cart
             </button>
           </div>
@@ -131,19 +141,13 @@
     </div>
 
     <div class="flex items-center justify-end gap-2">
-      <button
-        @click="goToPreviousPage"
-        :disabled="loading || !hasPreviousPage"
-        class="rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-      >
+      <button @click="goToPreviousPage" :disabled="loading || !hasPreviousPage"
+        class="rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
         Previous
       </button>
       <span class="px-2 text-sm text-gray-600">Page {{ currentPage }}</span>
-      <button
-        @click="goToNextPage"
-        :disabled="loading || !hasNextPage"
-        class="rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-      >
+      <button @click="goToNextPage" :disabled="loading || !hasNextPage"
+        class="rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
         Next
       </button>
     </div>
@@ -183,7 +187,10 @@ const router = useRouter()
 
 const loading = ref(true)
 const error = ref('')
+const loadingNewArrivals = ref(false)
+const newArrivalsError = ref('')
 const products = ref<Product[]>([])
+const newArrivals = ref<Product[]>([])
 const categories = ref<Category[]>([])
 const totalCount = ref(0)
 const currentPage = ref(1)
@@ -331,14 +338,7 @@ const fetchProducts = async () => {
   try {
     const response = await api.get(endpoint, { params })
     const payload = normalizeCollection(response.data)
-    products.value = payload.results.map((product: any) => ({
-      id: Number(product.id),
-      name: String(product.name),
-      category_name: String(product.category_name || ''),
-      description: String(product.description || ''),
-      price: Number(product.price),
-      image: product.image_url || product.image || null,
-    }))
+    products.value = payload.results.map((product: any) => mapProduct(product))
     totalCount.value = payload.count
     hasNextPage.value = Boolean(payload.next)
     hasPreviousPage.value = Boolean(payload.previous)
@@ -351,6 +351,33 @@ const fetchProducts = async () => {
     console.error(err)
   } finally {
     loading.value = false
+  }
+}
+
+const mapProduct = (product: any): Product => ({
+  id: Number(product.id),
+  name: String(product.name),
+  category_name: String(product.category_name || ''),
+  description: String(product.description || ''),
+  price: Number(product.price),
+  image: product.image_url || product.image || null,
+})
+
+const fetchNewArrivals = async () => {
+  loadingNewArrivals.value = true
+  newArrivalsError.value = ''
+  try {
+    const response = await api.get('/products/new-arrivals/', {
+      params: { limit: 6 },
+    })
+    const payload = normalizeCollection(response.data)
+    newArrivals.value = payload.results.map((item: any) => mapProduct(item))
+  } catch (err) {
+    newArrivals.value = []
+    newArrivalsError.value = 'Failed to load new arrivals.'
+    console.error(err)
+  } finally {
+    loadingNewArrivals.value = false
   }
 }
 
@@ -416,6 +443,11 @@ const toggleFavorite = async (product: Product) => {
 
 onMounted(() => {
   initializeFiltersFromRoute()
-  Promise.all([fetchCategories(), fetchProducts(), favoritesStore.loadFavorites()])
+  Promise.all([
+    fetchCategories(),
+    fetchProducts(),
+    fetchNewArrivals(),
+    favoritesStore.loadFavorites(),
+  ])
 })
 </script>

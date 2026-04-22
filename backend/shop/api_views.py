@@ -58,6 +58,27 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = self.get_serializer(products, many=True)
         return Response(serializer.data)
 
+    @action(detail=False, methods=["get"], url_path="new-arrivals")
+    def new_arrivals(self, request):
+        limit_param = request.query_params.get("limit", "8")
+        try:
+            limit = int(limit_param)
+        except ValueError:
+            return Response(
+                {"detail": "Query parameter 'limit' must be an integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if limit <= 0 or limit > 50:
+            return Response(
+                {"detail": "Query parameter 'limit' must be between 1 and 50."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        queryset = self.get_queryset().order_by("-created", "-id")[:limit]
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=["get"])
     def search(self, request):
         keyword = request.query_params.get("q", "").strip()
