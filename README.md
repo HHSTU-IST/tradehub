@@ -62,7 +62,7 @@
 
 - [x] 商品收藏
 - [x] 优惠券
-- [ ] 微信扫码登录
+- [x] 微信扫码登录
 - [ ] 商品筛选
   - [ ] 价格区间
 
@@ -190,10 +190,10 @@ tradehub/
 - `POST /api/auth/addresses/{address_id}/update/` - 更新收货地址（`username`、`current_password` + 可选地址字段）
 - `POST /api/auth/addresses/{address_id}/delete/` - 删除收货地址（`username`、`current_password`）
 - `POST /api/auth/addresses/{address_id}/default/` - 设置默认收货地址（`username`、`current_password`）
-- `POST /api/auth/scan-login/session/` - 创建扫码登录会话
-- `GET /api/auth/scan-login/status/{session_id}/` - 查询扫码登录状态
-- `POST /api/auth/scan-login/confirm/` - 移动端确认扫码（`username`、`password`）
-- `POST /api/auth/scan-login/complete/` - PC端完成登录（`session_id`、`login_ticket`）
+- `POST /api/auth/scan-login/session/` - 创建微信扫码登录会话（`provider` 固定 `wechat`，可省略）
+- `GET /api/auth/scan-login/status/{session_id}/` - 查询微信扫码登录状态
+- `POST /api/auth/scan-login/confirm/` - 移动端确认微信扫码（`session_id`、`provider=wechat`、`username`、`password`）
+- `POST /api/auth/scan-login/complete/` - PC端完成微信扫码登录（`session_id`、`provider=wechat`、`login_ticket`）
 
 ## 🛠️ 开发指南
 

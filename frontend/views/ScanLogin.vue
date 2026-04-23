@@ -1,18 +1,15 @@
 <template>
   <section class="mx-auto max-w-2xl space-y-6 rounded-lg bg-white p-6 shadow">
     <div class="flex items-center justify-between">
-      <h2 class="text-2xl font-bold">Scan Login</h2>
-      <button
-        @click="startNewSession"
-        :disabled="creatingSession"
-        class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-      >
+      <h2 class="text-2xl font-bold">WeChat Scan Login</h2>
+      <button @click="startNewSession" :disabled="creatingSession"
+        class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">
         {{ creatingSession ? 'Creating...' : 'Refresh QR' }}
       </button>
     </div>
 
     <p class="text-sm text-gray-600">
-      Use your mobile device to open the QR link and confirm login.
+      Use WeChat on your mobile device to scan and confirm login.
     </p>
 
     <div v-if="errorMessage" class="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -21,11 +18,7 @@
 
     <div v-if="sessionId" class="grid grid-cols-1 gap-6 md:grid-cols-2">
       <div class="space-y-3">
-        <img
-          :src="qrImageUrl"
-          alt="Scan login QR code"
-          class="h-56 w-56 rounded border border-gray-200"
-        >
+        <img :src="qrImageUrl" alt="WeChat scan login QR code" class="h-56 w-56 rounded border border-gray-200">
         <p class="text-xs text-gray-500 break-all">
           {{ confirmUrl }}
         </p>
@@ -43,13 +36,11 @@
       </div>
     </div>
 
-    <div v-if="loggedInUser" class="space-y-3 rounded border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+    <div v-if="loggedInUser"
+      class="space-y-3 rounded border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
       <p>Logged in as {{ loggedInUser.username }} ({{ loggedInUser.email }})</p>
-      <button
-        @click="logoutCurrentUser"
-        :disabled="loggingOut"
-        class="rounded border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
-      >
+      <button @click="logoutCurrentUser" :disabled="loggingOut"
+        class="rounded border border-red-300 px-3 py-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
         {{ loggingOut ? 'Signing out...' : 'Logout' }}
       </button>
     </div>
@@ -81,12 +72,13 @@ const loggedInUser = ref<LoggedInUser | null>(null)
 const loggingOut = ref(false)
 const completing = ref(false)
 const pollingId = ref<number | null>(null)
+const WECHAT_PROVIDER = 'wechat'
 
 const confirmUrl = computed(() => {
   if (!sessionId.value) {
     return ''
   }
-  return `${window.location.origin}/scan-login/confirm/${sessionId.value}`
+  return `${window.location.origin}/scan-login/confirm/${sessionId.value}?provider=${WECHAT_PROVIDER}`
 })
 
 const qrImageUrl = computed(() => {
@@ -111,13 +103,14 @@ const completeLogin = async (ticket: string) => {
   try {
     const response = await api.post('/auth/scan-login/complete/', {
       session_id: sessionId.value,
+      provider: WECHAT_PROVIDER,
       login_ticket: ticket,
     })
     loggedInUser.value = response.data.user
     if (response.data?.user) {
       localStorage.setItem('tradehub_user', JSON.stringify(response.data.user))
     }
-    loginSuccessMessage.value = 'Scan login successful.'
+    loginSuccessMessage.value = 'WeChat scan login successful.'
     status.value = response.data.status
     stopPolling()
   } catch (error: any) {
@@ -133,6 +126,11 @@ const pollStatus = async () => {
   }
   try {
     const response = await api.get(`/auth/scan-login/status/${sessionId.value}/`)
+    if (response.data?.provider && response.data.provider !== WECHAT_PROVIDER) {
+      errorMessage.value = 'Only WeChat scan login is supported.'
+      stopPolling()
+      return
+    }
     status.value = response.data.status
     expiresIn.value = response.data.expires_in
     username.value = response.data.username || ''
@@ -168,7 +166,9 @@ const startNewSession = async () => {
   loginTicket.value = ''
 
   try {
-    const response = await api.post('/auth/scan-login/session/', {})
+    const response = await api.post('/auth/scan-login/session/', {
+      provider: WECHAT_PROVIDER,
+    })
     sessionId.value = response.data.session_id
     status.value = response.data.status
     expiresIn.value = response.data.expires_in

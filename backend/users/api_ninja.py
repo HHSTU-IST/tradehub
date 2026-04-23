@@ -19,6 +19,7 @@ API_RESPONSES = {200: Any, 201: Any, 400: Any, 401: Any, 403: Any, 404: Any}
 
 User = get_user_model()
 SCAN_LOGIN_TTL_SECONDS = 180
+WECHAT_SCAN_PROVIDER = "wechat"
 
 
 def _session_cache_key(session_id: str) -> str:
@@ -42,6 +43,8 @@ def _load_scan_session(session_id):
     payload = cache.get(key)
     if not payload:
         return None
+    # Keep backward compatibility for historical cache payloads.
+    payload.setdefault("provider", WECHAT_SCAN_PROVIDER)
     expires_at = payload["expires_at"]
     if timezone.now() >= expires_at and payload["status"] in {"pending", "confirmed"}:
         payload["status"] = "expired"
@@ -70,6 +73,18 @@ def _serialize_admin_user(user):
     payload["is_staff"] = user.is_staff
     payload["is_superuser"] = user.is_superuser
     return payload
+
+
+def _normalize_scan_provider(raw_provider):
+    provider = str(raw_provider or WECHAT_SCAN_PROVIDER).strip().lower()
+    return provider or WECHAT_SCAN_PROVIDER
+
+
+def _validate_wechat_scan_provider(raw_provider):
+    provider = _normalize_scan_provider(raw_provider)
+    if provider != WECHAT_SCAN_PROVIDER:
+        return None, {"provider": ["Only 'wechat' is supported."]}
+    return provider, None
 
 
 def _build_user_profile_response(user):
@@ -238,9 +253,20 @@ def admin_logout(request):
 
 @router.post("/scan-login/session/", response=API_RESPONSES)
 def create_scan_login_session(request):
+    payload_in = parse_json_body(request)
+    if payload_in is None:
+        return 400, {"detail": "Invalid JSON body."}
+
+    provider, provider_error = _validate_wechat_scan_provider(
+        payload_in.get("provider")
+    )
+    if provider_error:
+        return 400, provider_error
+
     session_id = str(uuid.uuid4())
     expires_at = timezone.now() + timedelta(seconds=SCAN_LOGIN_TTL_SECONDS)
     payload = {
+        "provider": provider,
         "status": "pending",
         "expires_at": expires_at,
         "confirmed_at": None,
@@ -252,6 +278,7 @@ def create_scan_login_session(request):
     _save_scan_session(session_id, payload)
     return 201, {
         "session_id": session_id,
+        "provider": payload["provider"],
         "status": payload["status"],
         "expires_at": _serialize_dt(expires_at),
         "expires_in": _remaining_seconds(expires_at),
@@ -266,13 +293,16 @@ def scan_login_status(request, session_id: str):
 
     return {
         "session_id": str(session_id),
+        "provider": payload.get("provider", WECHAT_SCAN_PROVIDER),
         "status": payload["status"],
         "expires_at": _serialize_dt(payload["expires_at"]),
         "expires_in": _remaining_seconds(payload["expires_at"]),
         "confirmed_at": _serialize_dt(payload["confirmed_at"]),
         "consumed_at": _serialize_dt(payload["consumed_at"]),
         "username": payload["username"],
-        "login_ticket": payload["login_ticket"] if payload["status"] == "confirmed" else None,
+        "login_ticket": payload["login_ticket"]
+        if payload["status"] == "confirmed"
+        else None,
     }
 
 
@@ -283,11 +313,18 @@ def confirm_scan_login(request):
         return 400, {"detail": "Invalid JSON body."}
 
     session_id = str(payload_in.get("session_id", "")).strip()
+    provider, provider_error = _validate_wechat_scan_provider(
+        payload_in.get("provider")
+    )
+    if provider_error:
+        return 400, provider_error
     username = str(payload_in.get("username", "")).strip()
     password = str(payload_in.get("password", ""))
     payload = _load_scan_session(session_id)
     if not payload:
         return 404, {"detail": "Scan login session not found."}
+    if payload.get("provider", WECHAT_SCAN_PROVIDER) != provider:
+        return 400, {"detail": "Scan login provider mismatch."}
     if payload["status"] != "pending":
         return 400, {"detail": f"Current session status is '{payload['status']}'."}
 
@@ -302,8 +339,9 @@ def confirm_scan_login(request):
     payload["login_ticket"] = secrets.token_urlsafe(24)
     _save_scan_session(session_id, payload)
     return {
-        "message": "Scan confirmed. Return to desktop to complete login.",
+        "message": "WeChat scan confirmed. Return to desktop to complete login.",
         "session_id": session_id,
+        "provider": payload["provider"],
         "status": payload["status"],
     }
 
@@ -315,10 +353,17 @@ def complete_scan_login(request):
         return 400, {"detail": "Invalid JSON body."}
 
     session_id = str(payload_in.get("session_id", "")).strip()
+    provider, provider_error = _validate_wechat_scan_provider(
+        payload_in.get("provider")
+    )
+    if provider_error:
+        return 400, provider_error
     login_ticket = str(payload_in.get("login_ticket", ""))
     payload = _load_scan_session(session_id)
     if not payload:
         return 404, {"detail": "Scan login session not found."}
+    if payload.get("provider", WECHAT_SCAN_PROVIDER) != provider:
+        return 400, {"detail": "Scan login provider mismatch."}
     if payload["status"] != "confirmed":
         return 400, {"detail": f"Current session status is '{payload['status']}'."}
     if payload["login_ticket"] != login_ticket:
@@ -335,8 +380,9 @@ def complete_scan_login(request):
     payload["login_ticket"] = None
     _save_scan_session(session_id, payload)
     return {
-        "message": "Scan login successful.",
+        "message": "WeChat scan login successful.",
         "session_id": session_id,
+        "provider": payload["provider"],
         "status": payload["status"],
         "user": _serialize_auth_user(user),
     }
@@ -380,7 +426,9 @@ def profile_update(request):
         next_email = str(next_email).strip()
         if (
             next_email
-            and User.objects.filter(email__iexact=next_email).exclude(id=user.id).exists()
+            and User.objects.filter(email__iexact=next_email)
+            .exclude(id=user.id)
+            .exists()
         ):
             return 400, {"email": ["Email is already registered by another account."]}
         user.email = next_email
@@ -391,7 +439,10 @@ def profile_update(request):
         user.last_name = str(payload.get("last_name") or "")
     user.save(update_fields=["email", "first_name", "last_name"])
 
-    return {"message": "Profile updated successfully.", "user": _build_user_profile_response(user)}
+    return {
+        "message": "Profile updated successfully.",
+        "user": _build_user_profile_response(user),
+    }
 
 
 @router.get("/addresses/", response=API_RESPONSES)
@@ -421,13 +472,7 @@ def shipping_address_create(request):
     if auth_error:
         return 400, auth_error
 
-    required_fields = (
-        "recipient_name",
-        "phone",
-        "province",
-        "city",
-        "address_line",
-    )
+    required_fields = ("recipient_name", "phone", "province", "city", "address_line")
     errors = {}
     for field in required_fields:
         value = str(payload.get(field, "")).strip()
@@ -471,7 +516,9 @@ def shipping_address_update(request, address_id: int):
     if auth_error:
         return 400, auth_error
 
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
 
     editable_fields = (
         "recipient_name",
@@ -536,7 +583,9 @@ def shipping_address_delete(request, address_id: int):
     if auth_error:
         return 400, auth_error
 
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
     was_default = address.is_default
     address.delete()
     if was_default:
@@ -556,7 +605,9 @@ def shipping_address_set_default(request, address_id: int):
     if auth_error:
         return 400, auth_error
 
-    address = get_object_or_404(ShippingAddress.objects.filter(user=user), id=address_id)
+    address = get_object_or_404(
+        ShippingAddress.objects.filter(user=user), id=address_id
+    )
     _set_default_address(user, address)
     return {
         "message": "Default address updated successfully.",

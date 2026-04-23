@@ -96,10 +96,7 @@ class AdminLoginTests(APITestCase):
     def test_admin_login_success(self):
         response = self.client.post(
             "/api/auth/admin/login/",
-            {
-                "username": self.admin_user.username,
-                "password": self.admin_password,
-            },
+            {"username": self.admin_user.username, "password": self.admin_password},
             format="json",
         )
 
@@ -111,10 +108,7 @@ class AdminLoginTests(APITestCase):
     def test_admin_login_reject_non_staff_user(self):
         response = self.client.post(
             "/api/auth/admin/login/",
-            {
-                "username": self.normal_user.username,
-                "password": self.user_password,
-            },
+            {"username": self.normal_user.username, "password": self.user_password},
             format="json",
         )
 
@@ -124,10 +118,7 @@ class AdminLoginTests(APITestCase):
     def test_admin_login_reject_invalid_password(self):
         response = self.client.post(
             "/api/auth/admin/login/",
-            {
-                "username": self.admin_user.username,
-                "password": "wrong-password",
-            },
+            {"username": self.admin_user.username, "password": "wrong-password"},
             format="json",
         )
 
@@ -137,10 +128,7 @@ class AdminLoginTests(APITestCase):
     def test_admin_status_after_login(self):
         self.client.post(
             "/api/auth/admin/login/",
-            {
-                "username": self.admin_user.username,
-                "password": self.admin_password,
-            },
+            {"username": self.admin_user.username, "password": self.admin_password},
             format="json",
         )
 
@@ -152,10 +140,7 @@ class AdminLoginTests(APITestCase):
     def test_admin_logout(self):
         self.client.post(
             "/api/auth/admin/login/",
-            {
-                "username": self.admin_user.username,
-                "password": self.admin_password,
-            },
+            {"username": self.admin_user.username, "password": self.admin_password},
             format="json",
         )
 
@@ -181,16 +166,28 @@ class ScanLoginTests(APITestCase):
         )
 
     def _create_scan_session(self):
-        response = self.client.post("/api/auth/scan-login/session/", {}, format="json")
+        response = self.client.post(
+            "/api/auth/scan-login/session/", {"provider": "wechat"}, format="json"
+        )
         assert response.status_code == status.HTTP_201_CREATED
         return response.data["session_id"]
 
     def test_create_scan_login_session(self):
-        response = self.client.post("/api/auth/scan-login/session/", {}, format="json")
+        response = self.client.post(
+            "/api/auth/scan-login/session/", {"provider": "wechat"}, format="json"
+        )
         assert response.status_code == status.HTTP_201_CREATED
+        assert response.data["provider"] == "wechat"
         assert response.data["status"] == "pending"
         assert "session_id" in response.data
         assert "expires_at" in response.data
+
+    def test_create_scan_login_session_reject_non_wechat_provider(self):
+        response = self.client.post(
+            "/api/auth/scan-login/session/", {"provider": "alipay"}, format="json"
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "provider" in response.data
 
     def test_confirm_scan_login_reject_invalid_credentials(self):
         session_id = self._create_scan_session()
@@ -198,6 +195,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/confirm/",
             {
                 "session_id": session_id,
+                "provider": "wechat",
                 "username": "scanner",
                 "password": "wrong-password",
             },
@@ -213,6 +211,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/confirm/",
             {
                 "session_id": session_id,
+                "provider": "wechat",
                 "username": "scanner",
                 "password": self.scanner_credential,
             },
@@ -230,6 +229,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/complete/",
             {
                 "session_id": session_id,
+                "provider": "wechat",
                 "login_ticket": status_response.data["login_ticket"],
             },
             format="json",
@@ -247,6 +247,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/confirm/",
             {
                 "session_id": session_id,
+                "provider": "wechat",
                 "username": "scanner",
                 "password": self.scanner_credential,
             },
@@ -255,11 +256,30 @@ class ScanLoginTests(APITestCase):
 
         response = self.client.post(
             "/api/auth/scan-login/complete/",
-            {"session_id": session_id, "login_ticket": "invalid-ticket"},
+            {
+                "session_id": session_id,
+                "provider": "wechat",
+                "login_ticket": "invalid-ticket",
+            },
             format="json",
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.data["detail"] == "Invalid login ticket."
+
+    def test_confirm_scan_login_reject_non_wechat_provider(self):
+        session_id = self._create_scan_session()
+        response = self.client.post(
+            "/api/auth/scan-login/confirm/",
+            {
+                "session_id": session_id,
+                "provider": "alipay",
+                "username": "scanner",
+                "password": self.scanner_credential,
+            },
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "provider" in response.data
 
     def test_scan_login_expired_session(self):
         session_id = self._create_scan_session()
@@ -276,6 +296,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/confirm/",
             {
                 "session_id": session_id,
+                "provider": "wechat",
                 "username": "scanner",
                 "password": self.scanner_credential,
             },
@@ -346,9 +367,7 @@ class UserProfileTests(APITestCase):
 
     def test_get_profile_success(self):
         response = self.client.post(
-            "/api/auth/profile/",
-            {"username": self.user.username},
-            format="json",
+            "/api/auth/profile/", {"username": self.user.username}, format="json"
         )
 
         assert response.status_code == status.HTTP_200_OK
@@ -358,9 +377,7 @@ class UserProfileTests(APITestCase):
 
     def test_get_profile_not_found(self):
         response = self.client.post(
-            "/api/auth/profile/",
-            {"username": "not_exist_user"},
-            format="json",
+            "/api/auth/profile/", {"username": "not_exist_user"}, format="json"
         )
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.data["detail"] == "User not found."
@@ -427,9 +444,7 @@ class ShippingAddressTests(APITestCase):
     def setUp(self):
         self.password = "Address" + "Pass123!"
         self.user = User.objects.create_user(
-            username="address_user",
-            email="address@example.com",
-            password=self.password,
+            username="address_user", email="address@example.com", password=self.password
         )
 
     def test_list_addresses(self):
@@ -445,8 +460,7 @@ class ShippingAddressTests(APITestCase):
         )
 
         response = self.client.get(
-            "/api/auth/addresses/",
-            {"username": self.user.username},
+            "/api/auth/addresses/", {"username": self.user.username}
         )
 
         assert response.status_code == status.HTTP_200_OK
@@ -530,10 +544,7 @@ class ShippingAddressTests(APITestCase):
 
         response = self.client.post(
             f"/api/auth/addresses/{second_address.id}/default/",
-            {
-                "username": self.user.username,
-                "current_password": self.password,
-            },
+            {"username": self.user.username, "current_password": self.password},
             format="json",
         )
 
@@ -567,10 +578,7 @@ class ShippingAddressTests(APITestCase):
 
         response = self.client.post(
             f"/api/auth/addresses/{old_default.id}/delete/",
-            {
-                "username": self.user.username,
-                "current_password": self.password,
-            },
+            {"username": self.user.username, "current_password": self.password},
             format="json",
         )
 
