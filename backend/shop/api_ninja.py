@@ -1,10 +1,22 @@
 from typing import Any
 
-from common.ninja_helpers import paginate_queryset, parse_json_body
-from django.db.models import Avg, Count, IntegerField, OuterRef, Q, Subquery, Sum, Value
+from common.ninja_helpers import paginate_queryset, parse_decimal, parse_json_body
+from django.db.models import (
+    Avg,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+)
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 from ninja import Router
-from orders.models import OrderItem
+from orders.models import Coupon, OrderItem
 
 from .models import Category, Product, ProductComment
 
@@ -13,6 +25,8 @@ API_RESPONSES = {200: Any, 201: Any, 400: Any, 401: Any, 403: Any, 404: Any}
 
 ORDERING_FIELDS = {"price", "created", "sold_count"}
 PAID_ORDER_STATUSES = frozenset(("paid", "processing", "shipped", "delivered"))
+BOOLEAN_TRUE_VALUES = frozenset(("1", "true", "yes", "y", "on"))
+BOOLEAN_FALSE_VALUES = frozenset(("0", "false", "no", "n", "off"))
 
 
 def _category_to_dict(category, _request):
@@ -106,7 +120,69 @@ def _apply_product_filters(request, queryset):
             | Q(description__icontains=search)
             | Q(category__name__icontains=search)
         )
-    return _apply_product_ordering(request, queryset)
+
+    min_price_raw = request.GET.get("min_price")
+    if min_price_raw not in (None, ""):
+        min_price = parse_decimal(min_price_raw)
+        if min_price is None:
+            return None, {
+                "detail": "Query parameter 'min_price' must be a valid decimal."
+            }
+        if min_price < 0:
+            return None, {"detail": "Query parameter 'min_price' must be >= 0."}
+        queryset = queryset.filter(price__gte=min_price)
+
+    max_price_raw = request.GET.get("max_price")
+    if max_price_raw not in (None, ""):
+        max_price = parse_decimal(max_price_raw)
+        if max_price is None:
+            return None, {
+                "detail": "Query parameter 'max_price' must be a valid decimal."
+            }
+        if max_price < 0:
+            return None, {"detail": "Query parameter 'max_price' must be >= 0."}
+        queryset = queryset.filter(price__lte=max_price)
+
+    if min_price_raw not in (None, "") and max_price_raw not in (None, ""):
+        min_price = parse_decimal(min_price_raw)
+        max_price = parse_decimal(max_price_raw)
+        if min_price is not None and max_price is not None and min_price > max_price:
+            return None, {
+                "detail": "Query parameter 'min_price' must be <= 'max_price'."
+            }
+
+    coupon_eligible_raw = request.GET.get("coupon_eligible")
+    if coupon_eligible_raw not in (None, ""):
+        coupon_eligible_value = str(coupon_eligible_raw).strip().lower()
+        if coupon_eligible_value in BOOLEAN_TRUE_VALUES:
+            coupon_eligible = True
+        elif coupon_eligible_value in BOOLEAN_FALSE_VALUES:
+            coupon_eligible = False
+        else:
+            return None, {
+                "detail": (
+                    "Query parameter 'coupon_eligible' must be a boolean "
+                    "(true/false)."
+                )
+            }
+
+        now = timezone.now()
+        valid_coupons = Coupon.objects.filter(active=True).filter(
+            Q(valid_from__isnull=True) | Q(valid_from__lte=now),
+            Q(valid_to__isnull=True) | Q(valid_to__gte=now),
+        )
+        valid_coupons = valid_coupons.filter(
+            Q(usage_limit__isnull=True) | Q(used_count__lt=F("usage_limit"))
+        )
+        eligible_coupon_subquery = valid_coupons.filter(
+            min_order_amount__lte=OuterRef("price")
+        )
+        if coupon_eligible:
+            queryset = queryset.filter(Exists(eligible_coupon_subquery))
+        else:
+            queryset = queryset.exclude(Exists(eligible_coupon_subquery))
+
+    return _apply_product_ordering(request, queryset), None
 
 
 @router.get("/categories/", response=API_RESPONSES)
@@ -119,17 +195,17 @@ def categories_list(request):
 
 @router.get("/products/", response=API_RESPONSES)
 def products_list(request):
-    queryset = _apply_product_filters(request, _product_queryset())
+    queryset, error = _apply_product_filters(request, _product_queryset())
+    if error is not None:
+        return 400, error
     return paginate_queryset(request, queryset, _product_to_dict)
 
 
 @router.get("/products/by_category/", response=API_RESPONSES)
 def products_by_category(request):
-    queryset = _product_queryset()
-    category_slug = request.GET.get("category")
-    if category_slug:
-        queryset = queryset.filter(category__slug=category_slug)
-    queryset = _apply_product_ordering(request, queryset)
+    queryset, error = _apply_product_filters(request, _product_queryset())
+    if error is not None:
+        return 400, error
     return paginate_queryset(request, queryset, _product_to_dict)
 
 
@@ -159,11 +235,9 @@ def products_search(request):
         | Q(description__icontains=keyword)
         | Q(category__name__icontains=keyword)
     )
-    category_slug = request.GET.get("category")
-    if category_slug:
-        queryset = queryset.filter(category__slug=category_slug)
-
-    queryset = _apply_product_ordering(request, queryset)
+    queryset, error = _apply_product_filters(request, queryset)
+    if error is not None:
+        return 400, error
     return paginate_queryset(request, queryset, _product_to_dict)
 
 

@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from common.http_status import status
 from common.testing import APIClient
 from django.test import TestCase
-from orders.models import Order, OrderItem
+from django.utils import timezone
+from orders.models import Coupon, Order, OrderItem
 
 from shop.models import Category, Product, ProductComment
 
@@ -103,16 +106,10 @@ class ProductBrowseApiTests(TestCase):
             quantity=4,
         )
         OrderItem.objects.create(
-            order=paid_order,
-            product=self.mouse,
-            price=self.mouse.price,
-            quantity=2,
+            order=paid_order, product=self.mouse, price=self.mouse.price, quantity=2
         )
         OrderItem.objects.create(
-            order=cancelled_order,
-            product=self.book,
-            price=self.book.price,
-            quantity=9,
+            order=cancelled_order, product=self.book, price=self.book.price, quantity=9
         )
 
     def test_list_products_returns_only_available_products(self):
@@ -136,10 +133,7 @@ class ProductBrowseApiTests(TestCase):
         assert response.status_code == status.HTTP_200_OK
 
         category_map = {
-            item["slug"]: {
-                "name": item["name"],
-                "product_count": item["product_count"],
-            }
+            item["slug"]: {"name": item["name"], "product_count": item["product_count"]}
             for item in response.data["results"]
         }
 
@@ -201,6 +195,28 @@ class ProductBrowseApiTests(TestCase):
         prices = [float(item["price"]) for item in response.data["results"]]
         assert prices == sorted(prices, reverse=True)
 
+    def test_filter_products_by_price_range(self):
+        response = self.client.get("/api/products/?min_price=80&max_price=100")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert product_ids == [self.mouse.id]
+
+    def test_filter_products_reject_invalid_min_price(self):
+        response = self.client.get("/api/products/?min_price=invalid")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["detail"]
+            == "Query parameter 'min_price' must be a valid decimal."
+        )
+
+    def test_filter_products_reject_invalid_price_range(self):
+        response = self.client.get("/api/products/?min_price=200&max_price=100")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["detail"]
+            == "Query parameter 'min_price' must be <= 'max_price'."
+        )
+
     def test_order_products_by_sales_desc(self):
         response = self.client.get("/api/products/?ordering=-sold_count")
         assert response.status_code == status.HTTP_200_OK
@@ -212,7 +228,9 @@ class ProductBrowseApiTests(TestCase):
         assert sold_counts[:3] == [7, 2, 0]
 
     def test_search_products_support_sales_ordering(self):
-        response = self.client.get("/api/products/search/?q=electronics&ordering=sold_count")
+        response = self.client.get(
+            "/api/products/search/?q=electronics&ordering=sold_count"
+        )
         assert response.status_code == status.HTTP_200_OK
 
         product_ids = [item["id"] for item in response.data["results"]]
@@ -220,6 +238,54 @@ class ProductBrowseApiTests(TestCase):
 
         assert product_ids == [self.mouse.id, self.keyboard.id]
         assert sold_counts == [2, 7]
+
+    def test_search_products_support_price_filtering(self):
+        response = self.client.get("/api/products/search/?q=electronics&max_price=100")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert product_ids == [self.mouse.id]
+
+    def test_filter_products_coupon_eligible_true(self):
+        now = timezone.now()
+        Coupon.objects.create(
+            code="SAVE100",
+            discount_type=Coupon.DISCOUNT_TYPE_FIXED,
+            discount_value="10.00",
+            min_order_amount="100.00",
+            active=True,
+            valid_from=now - timedelta(days=1),
+            valid_to=now + timedelta(days=1),
+        )
+
+        response = self.client.get("/api/products/?coupon_eligible=true")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert product_ids == [self.keyboard.id]
+
+    def test_filter_products_coupon_eligible_false(self):
+        now = timezone.now()
+        Coupon.objects.create(
+            code="SAVE100",
+            discount_type=Coupon.DISCOUNT_TYPE_FIXED,
+            discount_value="10.00",
+            min_order_amount="100.00",
+            active=True,
+            valid_from=now - timedelta(days=1),
+            valid_to=now + timedelta(days=1),
+        )
+
+        response = self.client.get("/api/products/?coupon_eligible=false")
+        assert response.status_code == status.HTTP_200_OK
+        product_ids = [item["id"] for item in response.data["results"]]
+        assert set(product_ids) == {self.mouse.id, self.book.id}
+
+    def test_filter_products_reject_invalid_coupon_eligible(self):
+        response = self.client.get("/api/products/?coupon_eligible=maybe")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert (
+            response.data["detail"]
+            == "Query parameter 'coupon_eligible' must be a boolean (true/false)."
+        )
 
     def test_product_detail_endpoint(self):
         success_response = self.client.get(f"/api/products/{self.keyboard.id}/")
@@ -294,5 +360,7 @@ class ProductBrowseApiTests(TestCase):
         assert "rating" in response.data
 
     def test_comments_endpoint_returns_404_for_unavailable_product(self):
-        response = self.client.get(f"/api/products/{self.unavailable_product.id}/comments/")
+        response = self.client.get(
+            f"/api/products/{self.unavailable_product.id}/comments/"
+        )
         assert response.status_code == status.HTTP_404_NOT_FOUND

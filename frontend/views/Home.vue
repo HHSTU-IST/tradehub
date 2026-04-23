@@ -53,7 +53,7 @@
     </div>
 
     <form class="rounded-lg border border-gray-200 bg-white p-4" @submit.prevent="applyFilters">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <input v-model="filters.search" type="text" placeholder="Search products..."
           class="rounded border border-gray-300 px-3 py-2">
         <select v-model="filters.category" class="rounded border border-gray-300 px-3 py-2">
@@ -70,16 +70,25 @@
           <option value="-created">Newest</option>
           <option value="created">Oldest</option>
         </select>
-        <div class="flex gap-2">
-          <button type="submit" :disabled="loading"
-            class="flex-1 rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50">
-            Search
-          </button>
-          <button type="button" @click="resetFilters" :disabled="loading"
-            class="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-            Reset
-          </button>
-        </div>
+        <input v-model="filters.minPrice" type="number" min="0" step="0.01" placeholder="Min Price"
+          class="rounded border border-gray-300 px-3 py-2">
+        <input v-model="filters.maxPrice" type="number" min="0" step="0.01" placeholder="Max Price"
+          class="rounded border border-gray-300 px-3 py-2">
+        <select v-model="filters.couponEligible" class="rounded border border-gray-300 px-3 py-2">
+          <option value="">Coupon: All</option>
+          <option value="true">Coupon: Available</option>
+          <option value="false">Coupon: Unavailable</option>
+        </select>
+      </div>
+      <div class="mt-3 flex gap-2">
+        <button type="submit" :disabled="loading"
+          class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50">
+          Search
+        </button>
+        <button type="button" @click="resetFilters" :disabled="loading"
+          class="rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+          Reset
+        </button>
       </div>
     </form>
 
@@ -203,6 +212,9 @@ const filters = reactive({
   search: '',
   category: '',
   ordering: '-created',
+  minPrice: '',
+  maxPrice: '',
+  couponEligible: '',
 })
 
 const ALLOWED_ORDERING = new Set([
@@ -293,6 +305,17 @@ const updateRouteQuery = () => {
   if (filters.ordering !== '-created') {
     query.ordering = filters.ordering
   }
+  const minPrice = filters.minPrice.trim()
+  if (minPrice) {
+    query.min_price = minPrice
+  }
+  const maxPrice = filters.maxPrice.trim()
+  if (maxPrice) {
+    query.max_price = maxPrice
+  }
+  if (filters.couponEligible === 'true' || filters.couponEligible === 'false') {
+    query.coupon_eligible = filters.couponEligible
+  }
   if (currentPage.value > 1) {
     query.page = String(currentPage.value)
   }
@@ -311,6 +334,24 @@ const initializeFiltersFromRoute = () => {
     ALLOWED_ORDERING.has(route.query.ordering)
   ) {
     filters.ordering = route.query.ordering
+  }
+  if (typeof route.query.min_price === 'string') {
+    const minPrice = Number.parseFloat(route.query.min_price)
+    if (Number.isFinite(minPrice) && minPrice >= 0) {
+      filters.minPrice = route.query.min_price
+    }
+  }
+  if (typeof route.query.max_price === 'string') {
+    const maxPrice = Number.parseFloat(route.query.max_price)
+    if (Number.isFinite(maxPrice) && maxPrice >= 0) {
+      filters.maxPrice = route.query.max_price
+    }
+  }
+  if (
+    route.query.coupon_eligible === 'true' ||
+    route.query.coupon_eligible === 'false'
+  ) {
+    filters.couponEligible = route.query.coupon_eligible
   }
   if (typeof route.query.page === 'string') {
     const parsed = Number.parseInt(route.query.page, 10)
@@ -335,6 +376,17 @@ const fetchProducts = async () => {
   }
   if (filters.category) {
     params.category = filters.category
+  }
+  const minPrice = filters.minPrice.trim()
+  if (minPrice) {
+    params.min_price = minPrice
+  }
+  const maxPrice = filters.maxPrice.trim()
+  if (maxPrice) {
+    params.max_price = maxPrice
+  }
+  if (filters.couponEligible === 'true' || filters.couponEligible === 'false') {
+    params.coupon_eligible = filters.couponEligible
   }
 
   try {
@@ -394,6 +446,9 @@ const resetFilters = async () => {
   filters.search = ''
   filters.category = ''
   filters.ordering = '-created'
+  filters.minPrice = ''
+  filters.maxPrice = ''
+  filters.couponEligible = ''
   currentPage.value = 1
   updateRouteQuery()
   await fetchProducts()

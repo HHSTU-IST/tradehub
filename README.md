@@ -64,7 +64,8 @@
 - [x] 优惠券
 - [x] 微信扫码登录
 - [ ] 商品筛选
-  - [ ] 价格区间
+  - [x] 价格区间
+  - [x] 是否可用优惠券
 
 ## 🚀 快速开始
 
@@ -127,11 +128,11 @@ tradehub/
 ### 商品管理
 
 - `GET /api/categories/` - 获取商品分类列表（含分类下可用商品数 `product_count`）
-- `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
-- `GET /api/products/search/?q={keyword}` - 商品搜索（支持 `category`、`ordering`、`page` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
+- `GET /api/products/` - 获取商品列表（支持 `search`、`category`、`ordering`、`page`、`min_price`、`max_price`、`coupon_eligible` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
+- `GET /api/products/search/?q={keyword}` - 商品搜索（支持 `category`、`ordering`、`page`、`min_price`、`max_price`、`coupon_eligible` 查询参数；`ordering` 支持 `price`、`-price`、`sold_count`、`-sold_count`、`created`、`-created`）
 - `GET /api/products/new-arrivals/?limit=6` - 获取新品列表（按上架时间倒序，`limit` 范围 `1-50`）
 - `GET /api/products/{id}/` - 获取商品详情
-- `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表（支持 `ordering`、`page` 查询参数）
+- `GET /api/products/by_category/?category={slug}` - 按分类获取商品列表（支持 `ordering`、`page`、`min_price`、`max_price`、`coupon_eligible` 查询参数）
 - `GET /api/products/{id}/comments/` - 获取商品评论列表
 - `POST /api/products/{id}/comments/` - 发表商品评论（`author_name`、`rating`、`content`）
 
