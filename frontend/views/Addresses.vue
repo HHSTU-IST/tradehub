@@ -1,148 +1,198 @@
 <template>
-  <section class="mx-auto max-w-4xl space-y-6 rounded-lg bg-white p-6 shadow">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-2xl font-bold">Shipping Addresses</h2>
-      <button
-        @click="loadAddresses"
-        :disabled="loading || !username"
-        class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-      >
+  <section class="page mx-auto max-w-4xl">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 class="page-title">Shipping Addresses</h2>
+        <p class="page-subtitle mt-1">Manage where your orders are delivered.</p>
+      </div>
+      <button type="button" class="btn-secondary btn-sm" :disabled="loading || !username" @click="loadAddresses">
+        <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" :class="{ 'animate-spin': loading }">
+          <path d="M20 11a8 8 0 1 0-1.6 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
         {{ loading ? 'Loading...' : 'Refresh' }}
       </button>
     </div>
 
-    <p class="text-sm text-gray-600">
-      Manage your shipping addresses. For create/update/delete operations, enter your current password.
-    </p>
-
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <input
-        v-model.trim="username"
-        type="text"
-        placeholder="Username"
-        class="rounded border border-gray-300 px-3 py-2"
-      >
-      <input
-        v-model="currentPassword"
-        type="password"
-        placeholder="Current password"
-        class="rounded border border-gray-300 px-3 py-2"
-      >
+    <!-- Auth gate -->
+    <div class="card">
+      <div class="card-body">
+        <h3 class="mb-1 text-base font-semibold text-content-strong">Account verification</h3>
+        <p class="mb-4 text-sm text-content-muted">
+          Enter your username and current password. The password is required for any create, update or delete action.
+        </p>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label class="label">Username</label>
+            <input v-model.trim="username" type="text" placeholder="Your username" class="input">
+          </div>
+          <div>
+            <label class="label">Current password</label>
+            <input v-model="currentPassword" type="password" placeholder="••••••••" class="input">
+          </div>
+        </div>
+      </div>
     </div>
 
-    <p v-if="loadError" class="text-sm text-red-600">{{ loadError }}</p>
-    <p v-if="successMessage" class="text-sm text-green-700">{{ successMessage }}</p>
+    <p v-if="loadError" class="alert-error">{{ loadError }}</p>
+    <p v-if="successMessage" class="alert-success">{{ successMessage }}</p>
 
-    <form class="space-y-3 rounded border border-gray-200 p-4" @submit.prevent="createAddress">
-      <h3 class="text-lg font-semibold">Add New Address</h3>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input v-model.trim="createForm.recipient_name" type="text" placeholder="Recipient name" class="rounded border border-gray-300 px-3 py-2" required>
-        <input v-model.trim="createForm.phone" type="text" placeholder="Phone number" class="rounded border border-gray-300 px-3 py-2" required>
+    <!-- Create -->
+    <form class="card" @submit.prevent="createAddress">
+      <div class="card-body">
+        <h3 class="mb-4 text-lg font-semibold text-content-strong">Add New Address</h3>
+        <div class="space-y-4">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="label">Recipient name</label>
+              <input v-model.trim="createForm.recipient_name" type="text" placeholder="Jane Doe" class="input" required>
+            </div>
+            <div>
+              <label class="label">Phone number</label>
+              <input v-model.trim="createForm.phone" type="text" placeholder="+1 555 0100" class="input" required>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label class="label">Province</label>
+              <input v-model.trim="createForm.province" type="text" placeholder="Province" class="input" required>
+            </div>
+            <div>
+              <label class="label">City</label>
+              <input v-model.trim="createForm.city" type="text" placeholder="City" class="input" required>
+            </div>
+            <div>
+              <label class="label">District</label>
+              <input v-model.trim="createForm.district" type="text" placeholder="Optional" class="input">
+            </div>
+          </div>
+
+          <div>
+            <label class="label">Address line</label>
+            <input v-model.trim="createForm.address_line" type="text" placeholder="123 Main St, Apt 4B" class="input" required>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="label">Postal code</label>
+              <input v-model.trim="createForm.postal_code" type="text" placeholder="Optional" class="input">
+            </div>
+            <label class="checkbox-row mt-6 cursor-pointer sm:mt-[1.875rem]">
+              <input v-model="createForm.is_default" type="checkbox">
+              Set as default address
+            </label>
+          </div>
+
+          <button type="submit" :disabled="creating || !username || !currentPassword" class="btn-primary btn-block">
+            {{ creating ? 'Creating...' : 'Create Address' }}
+          </button>
+        </div>
       </div>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <input v-model.trim="createForm.province" type="text" placeholder="Province" class="rounded border border-gray-300 px-3 py-2" required>
-        <input v-model.trim="createForm.city" type="text" placeholder="City" class="rounded border border-gray-300 px-3 py-2" required>
-        <input v-model.trim="createForm.district" type="text" placeholder="District" class="rounded border border-gray-300 px-3 py-2">
-      </div>
-      <input v-model.trim="createForm.address_line" type="text" placeholder="Address line" class="w-full rounded border border-gray-300 px-3 py-2" required>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <input v-model.trim="createForm.postal_code" type="text" placeholder="Postal code (optional)" class="rounded border border-gray-300 px-3 py-2">
-        <label class="flex items-center gap-2 rounded border border-gray-300 px-3 py-2 text-sm text-gray-700">
-          <input v-model="createForm.is_default" type="checkbox">
-          Set as default address
-        </label>
-      </div>
-      <button
-        type="submit"
-        :disabled="creating || !username || !currentPassword"
-        class="w-full rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-      >
-        {{ creating ? 'Creating...' : 'Create Address' }}
-      </button>
     </form>
 
-    <div v-if="addresses.length === 0" class="rounded border border-dashed border-gray-300 p-6 text-center text-gray-600">
-      No shipping addresses found.
+    <!-- Empty -->
+    <div v-if="addresses.length === 0" class="empty-state">
+      <div class="flex h-14 w-14 items-center justify-center rounded-full bg-surface-muted text-content-subtle">
+        <svg viewBox="0 0 24 24" fill="none" class="h-7 w-7">
+          <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" stroke="currentColor" stroke-width="1.7"
+            stroke-linejoin="round" />
+          <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.7" />
+        </svg>
+      </div>
+      <p class="empty-title">No shipping addresses</p>
+      <p class="empty-text">Add your first address above to speed up future checkouts.</p>
     </div>
 
+    <!-- List -->
     <div v-else class="space-y-4">
-      <article v-for="address in addresses" :key="address.id" class="rounded border border-gray-200 p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h4 class="font-semibold">
-            {{ address.recipient_name }} · {{ address.phone }}
-          </h4>
-          <span
-            class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium"
-            :class="address.is_default ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'"
-          >
-            {{ address.is_default ? 'Default' : 'Normal' }}
-          </span>
+      <article v-for="address in addresses" :key="address.id" class="card overflow-hidden">
+        <div class="flex flex-wrap items-start justify-between gap-3 p-5">
+          <div class="flex items-start gap-3">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-control"
+              :class="address.is_default ? 'bg-selected-bg text-selected-fg' : 'bg-surface-muted text-content-subtle'">
+              <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5">
+                <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" stroke="currentColor" stroke-width="1.7"
+                  stroke-linejoin="round" />
+                <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.7" />
+              </svg>
+            </span>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-semibold text-content-strong">{{ address.recipient_name }}</h4>
+                <span :class="address.is_default ? 'badge-brand' : 'badge-neutral'">
+                  {{ address.is_default ? 'Default' : 'Normal' }}
+                </span>
+              </div>
+              <p class="mt-0.5 text-sm text-content-muted">{{ address.phone }}</p>
+              <p class="mt-1.5 text-sm text-content-default">{{ address.full_address }}</p>
+              <p v-if="address.postal_code" class="mt-0.5 text-xs text-content-muted">Postal code: {{ address.postal_code }}</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button v-if="!address.is_default" type="button" class="btn-success btn-sm"
+              :disabled="updatingDefaultId === address.id || !username || !currentPassword"
+              @click="setDefaultAddress(address.id)">
+              {{ updatingDefaultId === address.id ? 'Updating...' : 'Set Default' }}
+            </button>
+            <button type="button" class="btn-amber btn-sm" @click="startEdit(address)">Edit</button>
+            <button type="button" class="btn-danger btn-sm"
+              :disabled="deletingId === address.id || !username || !currentPassword" @click="deleteAddress(address.id)">
+              {{ deletingId === address.id ? 'Deleting...' : 'Delete' }}
+            </button>
+          </div>
         </div>
 
-        <p class="mt-2 text-sm text-gray-700">{{ address.full_address }}</p>
-        <p v-if="address.postal_code" class="mt-1 text-xs text-gray-500">Postal code: {{ address.postal_code }}</p>
-
-        <div class="mt-3 flex flex-wrap gap-2">
-          <button
-            v-if="!address.is_default"
-            @click="setDefaultAddress(address.id)"
-            :disabled="updatingDefaultId === address.id || !username || !currentPassword"
-            class="rounded bg-green-600 px-3 py-2 text-xs text-white hover:bg-green-700 disabled:opacity-50"
-          >
-            {{ updatingDefaultId === address.id ? 'Updating...' : 'Set Default' }}
-          </button>
-          <button
-            @click="startEdit(address)"
-            class="rounded bg-amber-500 px-3 py-2 text-xs text-white hover:bg-amber-600"
-          >
-            Edit
-          </button>
-          <button
-            @click="deleteAddress(address.id)"
-            :disabled="deletingId === address.id || !username || !currentPassword"
-            class="rounded bg-red-600 px-3 py-2 text-xs text-white hover:bg-red-700 disabled:opacity-50"
-          >
-            {{ deletingId === address.id ? 'Deleting...' : 'Delete' }}
-          </button>
-        </div>
-
-        <form
-          v-if="editingId === address.id"
-          class="mt-4 space-y-3 rounded bg-gray-50 p-3"
-          @submit.prevent="updateAddress(address.id)"
-        >
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input v-model.trim="editForm.recipient_name" type="text" placeholder="Recipient name" class="rounded border border-gray-300 px-3 py-2" required>
-            <input v-model.trim="editForm.phone" type="text" placeholder="Phone number" class="rounded border border-gray-300 px-3 py-2" required>
+        <form v-if="editingId === address.id" class="space-y-4 border-t border-line-default bg-surface-page p-5"
+          @submit.prevent="updateAddress(address.id)">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="label">Recipient name</label>
+              <input v-model.trim="editForm.recipient_name" type="text" class="input" required>
+            </div>
+            <div>
+              <label class="label">Phone number</label>
+              <input v-model.trim="editForm.phone" type="text" class="input" required>
+            </div>
           </div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <input v-model.trim="editForm.province" type="text" placeholder="Province" class="rounded border border-gray-300 px-3 py-2" required>
-            <input v-model.trim="editForm.city" type="text" placeholder="City" class="rounded border border-gray-300 px-3 py-2" required>
-            <input v-model.trim="editForm.district" type="text" placeholder="District" class="rounded border border-gray-300 px-3 py-2">
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label class="label">Province</label>
+              <input v-model.trim="editForm.province" type="text" class="input" required>
+            </div>
+            <div>
+              <label class="label">City</label>
+              <input v-model.trim="editForm.city" type="text" class="input" required>
+            </div>
+            <div>
+              <label class="label">District</label>
+              <input v-model.trim="editForm.district" type="text" class="input">
+            </div>
           </div>
-          <input v-model.trim="editForm.address_line" type="text" placeholder="Address line" class="w-full rounded border border-gray-300 px-3 py-2" required>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input v-model.trim="editForm.postal_code" type="text" placeholder="Postal code" class="rounded border border-gray-300 px-3 py-2">
-            <label class="flex items-center gap-2 rounded border border-gray-300 px-3 py-2 text-sm text-gray-700">
+
+          <div>
+            <label class="label">Address line</label>
+            <input v-model.trim="editForm.address_line" type="text" class="input" required>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="label">Postal code</label>
+              <input v-model.trim="editForm.postal_code" type="text" class="input">
+            </div>
+            <label class="checkbox-row mt-6 cursor-pointer sm:mt-[1.875rem]">
               <input v-model="editForm.is_default" type="checkbox">
               Set as default
             </label>
           </div>
+
           <div class="flex gap-2">
-            <button
-              type="submit"
-              :disabled="updatingId === address.id || !username || !currentPassword"
-              class="rounded bg-blue-600 px-3 py-2 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {{ updatingId === address.id ? 'Saving...' : 'Save' }}
+            <button type="submit" :disabled="updatingId === address.id || !username || !currentPassword" class="btn-primary btn-sm">
+              {{ updatingId === address.id ? 'Saving...' : 'Save changes' }}
             </button>
-            <button
-              type="button"
-              @click="cancelEdit"
-              class="rounded border border-gray-300 px-3 py-2 text-xs text-gray-700 hover:bg-white"
-            >
-              Cancel
-            </button>
+            <button type="button" class="btn-secondary btn-sm" @click="cancelEdit">Cancel</button>
           </div>
         </form>
       </article>

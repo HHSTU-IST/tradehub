@@ -1,67 +1,61 @@
 <template>
-  <section class="mx-auto max-w-xl space-y-6 rounded-lg bg-white p-6 shadow">
-    <div class="flex items-center justify-between">
-      <h2 class="text-2xl font-bold">Admin Login</h2>
-      <a
-        :href="adminConsoleUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="rounded border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-      >
+  <section class="panel mx-auto">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 class="page-title">Admin Login</h2>
+        <p class="page-subtitle mt-1">Sign in with a staff or superuser account.</p>
+      </div>
+      <a :href="adminConsoleUrl" target="_blank" rel="noopener noreferrer" class="btn-secondary btn-sm">
         Open Admin
+        <svg viewBox="0 0 24 24" fill="none" class="h-3.5 w-3.5">
+          <path d="M14 5h5v5M19 5l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+            stroke-linejoin="round" />
+        </svg>
       </a>
     </div>
 
-    <p class="text-sm text-gray-600">
-      Sign in with a staff or superuser account to access Django admin.
-    </p>
-
-    <div v-if="authenticated && adminUser" class="rounded border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-      <p class="font-semibold">Logged in as {{ adminUser.username }}</p>
-      <p>Email: {{ adminUser.email || 'N/A' }}</p>
-      <p>Staff: {{ adminUser.is_staff ? 'Yes' : 'No' }} · Superuser: {{ adminUser.is_superuser ? 'Yes' : 'No' }}</p>
+    <!-- Signed-in panel -->
+    <div v-if="authenticated && adminUser" class="flex items-start gap-3 rounded-card border border-status-success-line bg-status-success-tint p-4">
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+        <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+          <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <div class="text-sm text-emerald-800">
+        <p class="font-semibold">Signed in as {{ adminUser.username }}</p>
+        <p class="mt-0.5 text-emerald-700">{{ adminUser.email || 'No email on file' }}</p>
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          <span class="badge" :class="adminUser.is_staff ? 'bg-emerald-600 text-white' : 'bg-status-success-tint text-status-success-fg'">
+            {{ adminUser.is_staff ? 'Staff' : 'Not staff' }}
+          </span>
+          <span class="badge" :class="adminUser.is_superuser ? 'bg-emerald-600 text-white' : 'bg-status-success-tint text-status-success-fg'">
+            {{ adminUser.is_superuser ? 'Superuser' : 'Not superuser' }}
+          </span>
+        </div>
+      </div>
     </div>
 
     <form class="space-y-4" @submit.prevent="submitLogin">
       <div>
-        <label class="mb-1 block text-sm font-medium text-gray-700">Username</label>
-        <input
-          v-model.trim="form.username"
-          type="text"
-          required
-          autocomplete="username"
-          class="w-full rounded border border-gray-300 px-3 py-2"
-        >
+        <label class="label" for="admin-username">Username</label>
+        <input id="admin-username" v-model.trim="form.username" type="text" required autocomplete="username"
+          placeholder="admin" class="input">
       </div>
 
       <div>
-        <label class="mb-1 block text-sm font-medium text-gray-700">Password</label>
-        <input
-          v-model="form.password"
-          type="password"
-          required
-          autocomplete="current-password"
-          class="w-full rounded border border-gray-300 px-3 py-2"
-        >
+        <label class="label" for="admin-password">Password</label>
+        <input id="admin-password" v-model="form.password" type="password" required autocomplete="current-password"
+          placeholder="••••••••" class="input">
       </div>
 
-      <p v-if="errorMessage" class="text-sm text-red-600">{{ errorMessage }}</p>
-      <p v-if="successMessage" class="text-sm text-green-700">{{ successMessage }}</p>
+      <p v-if="errorMessage" class="alert-error">{{ errorMessage }}</p>
+      <p v-if="successMessage" class="alert-success">{{ successMessage }}</p>
 
       <div class="flex gap-2">
-        <button
-          type="submit"
-          :disabled="submitting"
-          class="flex-1 rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-        >
+        <button type="submit" :disabled="submitting" class="btn-primary flex-1">
           {{ submitting ? 'Signing in...' : 'Admin Sign In' }}
         </button>
-        <button
-          type="button"
-          :disabled="loggingOut || !authenticated"
-          @click="submitLogout"
-          class="flex-1 rounded border border-gray-300 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
+        <button type="button" :disabled="loggingOut || !authenticated" class="btn-secondary flex-1" @click="submitLogout">
           {{ loggingOut ? 'Signing out...' : 'Sign Out' }}
         </button>
       </div>

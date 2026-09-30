@@ -1,57 +1,71 @@
 <template>
-  <section class="max-w-xl mx-auto bg-white rounded-lg shadow p-6">
-    <h2 class="text-2xl font-bold mb-2">Create Account</h2>
-    <p class="text-gray-600 mb-6">Register a new user for Trade Hub.</p>
+  <section class="panel mx-auto">
+    <div class="text-center">
+      <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-card bg-gradient-to-br from-brand-gradient-from to-brand-gradient-to text-white shadow-sm">
+        <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6">
+          <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" stroke="currentColor" stroke-width="1.8" />
+          <path d="M4.5 20a7.5 7.5 0 0 1 15 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </span>
+      <h2 class="page-title mt-4">Create Account</h2>
+      <p class="page-subtitle mt-1">Join Trade Hub and start shopping in seconds.</p>
+    </div>
 
     <form class="space-y-4" @submit.prevent="submitRegistration">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">First Name</label>
-          <input v-model="form.first_name" type="text" class="w-full border rounded px-3 py-2"
-            autocomplete="given-name" />
+          <label class="label" for="reg-first">First name</label>
+          <input id="reg-first" v-model="form.first_name" type="text" placeholder="Jane" class="input"
+            autocomplete="given-name">
         </div>
         <div>
-          <label class="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
-          <input v-model="form.last_name" type="text" class="w-full border rounded px-3 py-2"
-            autocomplete="family-name" />
+          <label class="label" for="reg-last">Last name</label>
+          <input id="reg-last" v-model="form.last_name" type="text" placeholder="Doe" class="input"
+            autocomplete="family-name">
         </div>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Username</label>
-        <input v-model="form.username" type="text" required class="w-full border rounded px-3 py-2"
-          autocomplete="username" />
-        <p v-if="errors.username" class="text-red-600 text-sm mt-1">{{ errors.username }}</p>
+        <label class="label" for="reg-username">Username</label>
+        <input id="reg-username" v-model="form.username" type="text" required class="input" placeholder="janedoe"
+          autocomplete="username" :class="{ 'border-rose-400': errors.username }">
+        <p v-if="errors.username" class="field-error">{{ errors.username }}</p>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-        <input v-model="form.email" type="email" required class="w-full border rounded px-3 py-2"
-          autocomplete="email" />
-        <p v-if="errors.email" class="text-red-600 text-sm mt-1">{{ errors.email }}</p>
+        <label class="label" for="reg-email">Email</label>
+        <input id="reg-email" v-model="form.email" type="email" required class="input" placeholder="jane@example.com"
+          autocomplete="email" :class="{ 'border-rose-400': errors.email }">
+        <p v-if="errors.email" class="field-error">{{ errors.email }}</p>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
-        <input v-model="form.password" type="password" required minlength="8" class="w-full border rounded px-3 py-2"
-          autocomplete="new-password" />
-        <p v-if="errors.password" class="text-red-600 text-sm mt-1">{{ errors.password }}</p>
+        <label class="label" for="reg-password">Password</label>
+        <input id="reg-password" v-model="form.password" type="password" required minlength="8" class="input"
+          placeholder="At least 8 characters" autocomplete="new-password"
+          :class="{ 'border-rose-400': errors.password }">
+        <p v-if="errors.password" class="field-error">{{ errors.password }}</p>
+        <p v-else class="field-hint">Use at least 8 characters.</p>
       </div>
 
       <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
-        <input v-model="confirmPassword" type="password" required minlength="8" class="w-full border rounded px-3 py-2"
-          autocomplete="new-password" />
+        <label class="label" for="reg-confirm">Confirm password</label>
+        <input id="reg-confirm" v-model="confirmPassword" type="password" required minlength="8" class="input"
+          placeholder="Repeat your password" autocomplete="new-password">
       </div>
 
-      <p v-if="formError" class="text-red-600 text-sm">{{ formError }}</p>
-      <p v-if="successMessage" class="text-green-700 text-sm">{{ successMessage }}</p>
+      <p v-if="formError" class="alert-error">{{ formError }}</p>
+      <p v-if="successMessage" class="alert-success">{{ successMessage }}</p>
 
-      <button type="submit" :disabled="submitting"
-        class="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700 disabled:opacity-50">
-        {{ submitting ? 'Registering...' : 'Register' }}
+      <button type="submit" :disabled="submitting" class="btn-primary btn-block btn-lg">
+        {{ submitting ? 'Registering...' : 'Create account' }}
       </button>
     </form>
+
+    <p class="border-t border-line-default pt-4 text-center text-sm text-content-muted">
+      Already have an account?
+      <router-link to="/scan-login" class="link">Sign in with WeChat</router-link>
+    </p>
   </section>
 </template>
 

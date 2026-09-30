@@ -1,308 +1,336 @@
 <template>
-  <section class="space-y-6">
-    <div class="flex items-center justify-between">
-      <h2 class="text-2xl font-bold">Orders</h2>
+  <section class="page">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 class="page-title">Orders</h2>
+        <p class="page-subtitle mt-1">Track status, manage payments, refunds and returns.</p>
+      </div>
       <form class="flex gap-2" @submit.prevent="loadOrders">
-        <input v-model="emailFilter" type="email" placeholder="Filter by email" class="border rounded px-3 py-2">
-        <button class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+        <input v-model="emailFilter" type="email" placeholder="Filter by email" class="input w-56">
+        <button class="btn-primary shrink-0">
+          <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+            <circle cx="11" cy="11" r="6" stroke="currentColor" stroke-width="1.9" />
+            <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+          </svg>
           Search
         </button>
       </form>
     </div>
 
-    <div v-if="loading" class="text-center py-8">Loading orders...</div>
-    <div v-else-if="orders.length === 0" class="text-center py-8 text-gray-600">
-      No orders found.
+    <div v-if="loading" class="space-y-4">
+      <div v-for="n in 3" :key="`sk-${n}`" class="card card-body space-y-3">
+        <div class="skeleton h-5 w-1/4"></div>
+        <div class="skeleton h-4 w-1/3"></div>
+      </div>
     </div>
+
+    <div v-else-if="orders.length === 0" class="empty-state">
+      <div class="flex h-14 w-14 items-center justify-center rounded-full bg-surface-muted text-content-subtle">
+        <svg viewBox="0 0 24 24" fill="none" class="h-7 w-7">
+          <path d="M6 4h12a1 1 0 0 1 1 1v14l-3-2-2 2-2-2-2 2-2-2-3 2V5a1 1 0 0 1 1-1Z" stroke="currentColor"
+            stroke-width="1.6" stroke-linejoin="round" />
+          <path d="M9 9h6M9 13h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </div>
+      <p class="empty-title">No orders found</p>
+      <p class="empty-text">Once you place an order it will appear here with full tracking.</p>
+      <router-link to="/" class="btn-primary mt-2">Browse products</router-link>
+    </div>
+
     <div v-else class="space-y-4">
-      <article v-for="order in orders" :key="order.id" class="bg-white rounded-lg shadow p-4">
-        <div class="flex items-center justify-between">
-          <div>
-            <h3 class="font-semibold">Order #{{ order.id }}</h3>
-            <p class="text-sm text-gray-600">
+      <article v-for="order in orders" :key="order.id" class="card overflow-hidden">
+        <!-- Summary row -->
+        <div class="flex flex-wrap items-start justify-between gap-4 p-5">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-base font-semibold text-content-strong">Order #{{ order.id }}</h3>
+              <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-none"
+                :class="statusBadgeClass(order.status)">
+                {{ order.status_display }}
+              </span>
+              <span v-if="order.paid" class="badge-success">Paid</span>
+              <span v-else class="badge-warn">Unpaid</span>
+            </div>
+            <p class="mt-1.5 text-sm text-content-muted">
               {{ formatDate(order.created) }} · {{ order.email }}
             </p>
           </div>
+
           <div class="text-right">
-            <p class="font-semibold">${{ order.total_cost }}</p>
-            <p v-if="order.discount_amount > 0" class="text-xs text-gray-600">
-              Subtotal ${{ order.subtotal_cost }} · Discount -${{ order.discount_amount }}
+            <p class="money text-xl">${{ order.total_cost }}</p>
+            <p v-if="order.discount_amount > 0" class="mt-0.5 text-xs text-content-muted">
+              Subtotal ${{ order.subtotal_cost }} · Discount
+              <span class="font-medium text-emerald-600">−${{ order.discount_amount }}</span>
             </p>
-            <p v-if="order.coupon_code" class="text-xs text-green-700">
-              Coupon: {{ order.coupon_code }}
-            </p>
-            <p class="mt-1 inline-flex items-center rounded-full px-2 py-1 text-xs font-medium" :class="statusBadgeClass(order.status)">
-              {{ order.status_display }}
+            <p v-if="order.coupon_code" class="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+              <svg viewBox="0 0 24 24" fill="none" class="h-3 w-3">
+                <path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5V9a3 3 0 0 0 0 6v2.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V15a3 3 0 0 0 0-6Z"
+                  stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </svg>
+              {{ order.coupon_code }}
             </p>
           </div>
         </div>
 
-        <button class="mt-3 text-blue-600 hover:text-blue-800 text-sm" @click="toggleOrderDetail(order.id)">
-          {{ selectedOrderId === order.id ? 'Hide tracking' : 'View tracking' }}
+        <!-- Items preview -->
+        <div class="border-t border-line-subtle px-5 py-3">
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-content-muted">
+            <span v-for="item in order.items" :key="item.id" class="inline-flex items-center gap-1.5">
+              <span class="font-medium text-content-default">{{ item.product_name }}</span>
+              <span class="text-content-subtle">×{{ item.quantity }}</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Toggle -->
+        <button type="button"
+          class="flex w-full items-center justify-center gap-2 border-t border-line-subtle bg-surface-page/60 px-5 py-3 text-sm font-semibold text-brand-text-hover transition hover:bg-surface-muted"
+          @click="toggleOrderDetail(order.id)">
+          {{ selectedOrderId === order.id ? 'Hide details' : 'View details & tracking' }}
+          <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4 transition-transform"
+            :class="{ 'rotate-180': selectedOrderId === order.id }">
+            <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
         </button>
 
-        <div v-if="selectedOrderId === order.id" class="mt-3 border-t pt-3 space-y-4">
+        <!-- Detail -->
+        <div v-if="selectedOrderId === order.id" class="space-y-5 border-t border-line-subtle p-5 animate-fade-in">
+          <!-- Status timeline -->
           <div>
-            <p class="text-sm font-semibold">Status Timeline</p>
-            <ol class="mt-2 space-y-2">
-              <li v-for="event in order.status_history" :key="event.id" class="rounded border border-gray-200 p-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm font-medium">{{ event.status_display }}</span>
-                  <span class="text-xs text-gray-500">{{ formatDate(event.created) }}</span>
+            <p class="card-section-title mb-3">Status Timeline</p>
+            <ol class="relative space-y-3 border-l-2 border-line-default pl-5">
+              <li v-for="event in order.status_history" :key="event.id" class="relative">
+                <span class="absolute -left-[1.625rem] top-1 h-3 w-3 rounded-full border-2 border-surface-raised bg-brand-500"></span>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-content-default">{{ event.status_display }}</span>
+                  <span class="text-xs text-content-muted">{{ formatDate(event.created) }}</span>
                 </div>
-                <p v-if="event.note" class="mt-1 text-xs text-gray-600">{{ event.note }}</p>
+                <p v-if="event.note" class="mt-0.5 text-xs text-content-muted">{{ event.note }}</p>
               </li>
             </ol>
           </div>
 
-          <div v-if="order.available_next_statuses.length > 0" class="space-y-2 rounded border border-gray-200 p-3">
-            <p class="text-sm font-semibold">Update Order Status</p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <select v-model="selectedStatuses[order.id]" class="border rounded px-3 py-2 text-sm">
+          <!-- Update status -->
+          <div v-if="order.available_next_statuses.length > 0" class="surface-muted p-4">
+            <p class="card-section-title mb-3">Update Order Status</p>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <select v-model="selectedStatuses[order.id]" class="input">
                 <option v-for="option in order.available_next_statuses" :key="option.value" :value="option.value">
                   {{ option.label }}
                 </option>
               </select>
-              <input v-model="statusNotes[order.id]" type="text" placeholder="Status note (optional)"
-                class="border rounded px-3 py-2 text-sm sm:col-span-2">
+              <input v-model="statusNotes[order.id]" type="text" placeholder="Status note (optional)" class="input sm:col-span-2">
             </div>
-            <button @click="updateOrderStatus(order.id)"
-              :disabled="updatingOrderStatusId === order.id || !selectedStatuses[order.id]"
-              class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm">
+            <button type="button" class="btn-primary btn-sm mt-3"
+              :disabled="updatingOrderStatusId === order.id || !selectedStatuses[order.id]" @click="updateOrderStatus(order.id)">
               {{ updatingOrderStatusId === order.id ? 'Updating...' : 'Update Status' }}
             </button>
           </div>
 
-          <p v-if="orderStatusErrors[order.id]" class="text-sm text-red-600">{{ orderStatusErrors[order.id] }}</p>
+          <p v-if="orderStatusErrors[order.id]" class="alert-error">{{ orderStatusErrors[order.id] }}</p>
 
-          <div class="space-y-2 rounded border border-gray-200 p-3">
-            <p class="text-sm font-semibold">WeChat Pay</p>
-            <p v-if="!canUseWeChatPay(order)" class="text-xs text-gray-600">
+          <!-- WeChat Pay -->
+          <div class="surface-muted p-4">
+            <div class="mb-3 flex items-center gap-2">
+              <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4 text-emerald-600">
+                <path d="M8.5 4C5 4 2 6.5 2 9.6c0 1.8 1 3.4 2.6 4.5l-.6 2 2.2-1.2c.7.2 1.5.3 2.3.3" stroke="currentColor"
+                  stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M22 15.4c0-2.6-2.5-4.7-5.6-4.7s-5.6 2.1-5.6 4.7 2.5 4.7 5.6 4.7c.7 0 1.3-.1 1.9-.3l1.9 1-.5-1.7c1.4-.9 2.3-2.2 2.3-3.7Z"
+                  stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <p class="card-section-title !text-content-default">WeChat Pay</p>
+            </div>
+
+            <p v-if="!canUseWeChatPay(order)" class="text-xs text-content-muted">
               WeChat payment is only available for pending unpaid orders.
             </p>
             <div v-else class="flex flex-wrap items-center gap-2">
-              <button
-                @click="createWeChatPayment(order.id)"
-                :disabled="creatingPaymentOrderId === order.id"
-                class="bg-green-600 text-white px-3 py-2 rounded hover:bg-green-700 disabled:opacity-50 text-sm"
-              >
+              <button type="button" class="btn-success btn-sm" :disabled="creatingPaymentOrderId === order.id"
+                @click="createWeChatPayment(order.id)">
                 {{ creatingPaymentOrderId === order.id ? 'Creating...' : 'Create WeChat Payment' }}
               </button>
-              <button
-                @click="queryWeChatPaymentStatus(order.id)"
-                :disabled="queryingPaymentOrderId === order.id"
-                class="bg-gray-700 text-white px-3 py-2 rounded hover:bg-gray-800 disabled:opacity-50 text-sm"
-              >
+              <button type="button" class="btn-dark btn-sm" :disabled="queryingPaymentOrderId === order.id"
+                @click="queryWeChatPaymentStatus(order.id)">
                 {{ queryingPaymentOrderId === order.id ? 'Querying...' : 'Query Payment Status' }}
               </button>
-              <button
-                @click="confirmWeChatPayment(order.id)"
+              <button type="button" class="btn-primary btn-sm"
                 :disabled="confirmingPaymentOrderId === order.id || !paymentSessions[order.id]?.out_trade_no"
-                class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm"
-              >
+                @click="confirmWeChatPayment(order.id)">
                 {{ confirmingPaymentOrderId === order.id ? 'Confirming...' : 'Mock Confirm Paid' }}
               </button>
             </div>
 
-            <div v-if="paymentSessions[order.id]" class="rounded bg-gray-50 p-3 text-xs space-y-1">
-              <p>
-                <span class="font-medium">Status:</span>
-                <span
-                  class="ml-2 inline-flex items-center rounded-full px-2 py-1 font-medium"
-                  :class="paymentStatusBadgeClass(paymentSessions[order.id].status)"
-                >
+            <div v-if="paymentSessions[order.id]" class="mt-3 space-y-1.5 rounded-control border border-line-default bg-surface-raised p-3 text-xs">
+              <p class="flex items-center gap-2">
+                <span class="font-medium text-content-muted">Status:</span>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 font-semibold"
+                  :class="paymentStatusBadgeClass(paymentSessions[order.id].status)">
                   {{ paymentStatusLabel(paymentSessions[order.id].status) }}
                 </span>
               </p>
               <p v-if="paymentSessions[order.id].out_trade_no">
-                <span class="font-medium">Out Trade No:</span>
-                {{ paymentSessions[order.id].out_trade_no }}
+                <span class="font-medium text-content-muted">Out Trade No:</span>
+                <span class="font-mono text-content-default">{{ paymentSessions[order.id].out_trade_no }}</span>
               </p>
               <p v-if="paymentSessions[order.id].prepay_id">
-                <span class="font-medium">Prepay ID:</span>
-                {{ paymentSessions[order.id].prepay_id }}
+                <span class="font-medium text-content-muted">Prepay ID:</span>
+                <span class="font-mono text-content-default">{{ paymentSessions[order.id].prepay_id }}</span>
               </p>
               <p v-if="paymentSessions[order.id].amount !== undefined">
-                <span class="font-medium">Amount:</span>
+                <span class="font-medium text-content-muted">Amount:</span>
                 {{ paymentSessions[order.id].amount }} {{ paymentSessions[order.id].currency || 'CNY' }}
               </p>
               <p v-if="paymentSessions[order.id].expires_at">
-                <span class="font-medium">Expires At:</span>
+                <span class="font-medium text-content-muted">Expires At:</span>
                 {{ formatDate(paymentSessions[order.id].expires_at as string) }}
               </p>
               <p v-if="paymentSessions[order.id].paid_at">
-                <span class="font-medium">Paid At:</span>
+                <span class="font-medium text-content-muted">Paid At:</span>
                 {{ formatDate(paymentSessions[order.id].paid_at as string) }}
               </p>
-              <p v-if="paymentSessions[order.id].detail" class="text-gray-600">
+              <p v-if="paymentSessions[order.id].detail" class="text-content-muted">
                 {{ paymentSessions[order.id].detail }}
               </p>
-              <a
-                v-if="paymentSessions[order.id].code_url"
-                :href="paymentSessions[order.id].code_url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-blue-600 hover:text-blue-800"
-              >
+              <a v-if="paymentSessions[order.id].code_url" :href="paymentSessions[order.id].code_url" target="_blank"
+                rel="noopener noreferrer" class="link inline-flex items-center gap-1">
                 Open WeChat Pay URL
+                <svg viewBox="0 0 24 24" fill="none" class="h-3 w-3">
+                  <path d="M14 5h5v5M19 5l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    stroke-linejoin="round" />
+                </svg>
               </a>
             </div>
-            <p v-if="paymentErrors[order.id]" class="text-sm text-red-600">{{ paymentErrors[order.id] }}</p>
+            <p v-if="paymentErrors[order.id]" class="alert-error mt-3">{{ paymentErrors[order.id] }}</p>
           </div>
 
-          <div class="space-y-2 rounded border border-gray-200 p-3">
-            <p class="text-sm font-semibold">Refund</p>
-            <p v-if="!canUseRefund(order)" class="text-xs text-gray-600">
-              Refund is only available for paid orders.
-            </p>
+          <!-- Refund -->
+          <div class="surface-muted p-4">
+            <p class="card-section-title mb-3 !text-content-default">Refund</p>
+            <p v-if="!canUseRefund(order)" class="text-xs text-content-muted">Refund is only available for paid orders.</p>
             <div v-else class="space-y-2">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  v-model="refundReasons[order.id]"
-                  type="text"
-                  maxlength="255"
-                  placeholder="Refund reason"
-                  class="border rounded px-3 py-2 text-sm"
-                >
-                <input
-                  v-model="refundAmounts[order.id]"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  placeholder="Refund amount"
-                  class="border rounded px-3 py-2 text-sm"
-                >
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <input v-model="refundReasons[order.id]" type="text" maxlength="255" placeholder="Refund reason" class="input">
+                <input v-model="refundAmounts[order.id]" type="number" min="0.01" step="0.01" placeholder="Refund amount"
+                  class="input">
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <button
-                  @click="createRefund(order.id)"
-                  :disabled="creatingRefundOrderId === order.id"
-                  class="bg-amber-600 text-white px-3 py-2 rounded hover:bg-amber-700 disabled:opacity-50 text-sm"
-                >
+                <button type="button" class="btn-amber btn-sm" :disabled="creatingRefundOrderId === order.id"
+                  @click="createRefund(order.id)">
                   {{ creatingRefundOrderId === order.id ? 'Creating...' : 'Create Refund' }}
                 </button>
-                <button
-                  @click="queryRefundStatus(order.id)"
-                  :disabled="queryingRefundOrderId === order.id"
-                  class="bg-gray-700 text-white px-3 py-2 rounded hover:bg-gray-800 disabled:opacity-50 text-sm"
-                >
+                <button type="button" class="btn-dark btn-sm" :disabled="queryingRefundOrderId === order.id"
+                  @click="queryRefundStatus(order.id)">
                   {{ queryingRefundOrderId === order.id ? 'Querying...' : 'Query Refund Status' }}
                 </button>
-                <button
-                  @click="confirmRefund(order.id)"
+                <button type="button" class="btn-danger btn-sm"
                   :disabled="confirmingRefundOrderId === order.id || !refundSessions[order.id]?.out_refund_no"
-                  class="bg-red-600 text-white px-3 py-2 rounded hover:bg-red-700 disabled:opacity-50 text-sm"
-                >
+                  @click="confirmRefund(order.id)">
                   {{ confirmingRefundOrderId === order.id ? 'Confirming...' : 'Mock Confirm Refund' }}
                 </button>
               </div>
             </div>
 
-            <div v-if="refundSessions[order.id]" class="rounded bg-gray-50 p-3 text-xs space-y-1">
-              <p>
-                <span class="font-medium">Status:</span>
-                <span
-                  class="ml-2 inline-flex items-center rounded-full px-2 py-1 font-medium"
-                  :class="refundStatusBadgeClass(refundSessions[order.id].status)"
-                >
+            <div v-if="refundSessions[order.id]" class="mt-3 space-y-1.5 rounded-control border border-line-default bg-surface-raised p-3 text-xs">
+              <p class="flex items-center gap-2">
+                <span class="font-medium text-content-muted">Status:</span>
+                <span class="inline-flex items-center rounded-full px-2 py-0.5 font-semibold"
+                  :class="refundStatusBadgeClass(refundSessions[order.id].status)">
                   {{ refundStatusLabel(refundSessions[order.id].status) }}
                 </span>
               </p>
               <p v-if="refundSessions[order.id].out_refund_no">
-                <span class="font-medium">Out Refund No:</span>
-                {{ refundSessions[order.id].out_refund_no }}
+                <span class="font-medium text-content-muted">Out Refund No:</span>
+                <span class="font-mono text-content-default">{{ refundSessions[order.id].out_refund_no }}</span>
               </p>
               <p v-if="refundSessions[order.id].out_trade_no">
-                <span class="font-medium">Out Trade No:</span>
-                {{ refundSessions[order.id].out_trade_no }}
+                <span class="font-medium text-content-muted">Out Trade No:</span>
+                <span class="font-mono text-content-default">{{ refundSessions[order.id].out_trade_no }}</span>
               </p>
               <p v-if="refundSessions[order.id].amount !== undefined">
-                <span class="font-medium">Amount:</span>
+                <span class="font-medium text-content-muted">Amount:</span>
                 {{ refundSessions[order.id].amount }} {{ refundSessions[order.id].currency || 'CNY' }}
               </p>
               <p v-if="refundSessions[order.id].reason">
-                <span class="font-medium">Reason:</span>
-                {{ refundSessions[order.id].reason }}
+                <span class="font-medium text-content-muted">Reason:</span> {{ refundSessions[order.id].reason }}
               </p>
               <p v-if="refundSessions[order.id].refunded_at">
-                <span class="font-medium">Refunded At:</span>
+                <span class="font-medium text-content-muted">Refunded At:</span>
                 {{ formatDate(refundSessions[order.id].refunded_at as string) }}
               </p>
-              <p v-if="refundSessions[order.id].detail" class="text-gray-600">
+              <p v-if="refundSessions[order.id].detail" class="text-content-muted">
                 {{ refundSessions[order.id].detail }}
               </p>
             </div>
-            <p v-if="refundErrors[order.id]" class="text-sm text-red-600">{{ refundErrors[order.id] }}</p>
+            <p v-if="refundErrors[order.id]" class="alert-error mt-3">{{ refundErrors[order.id] }}</p>
           </div>
 
-          <div class="space-y-2 rounded border border-gray-200 p-3">
-            <p class="text-sm font-semibold">Return Management</p>
+          <!-- Returns -->
+          <div class="surface-muted p-4">
+            <p class="card-section-title mb-3 !text-content-default">Return Management</p>
             <form v-if="canRequestReturn(order)" class="space-y-2" @submit.prevent="submitReturnRequest(order.id)">
               <input v-model="returnReasons[order.id]" type="text" required maxlength="255"
-                placeholder="Return reason (required)"
-                class="w-full border rounded px-3 py-2 text-sm">
-              <textarea v-model="returnDetails[order.id]" rows="3" maxlength="2000"
-                placeholder="Return details (optional)"
-                class="w-full border rounded px-3 py-2 text-sm"></textarea>
-              <button
-                :disabled="submittingReturnOrderId === order.id"
-                class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm"
-              >
+                placeholder="Return reason (required)" class="input">
+              <textarea v-model="returnDetails[order.id]" rows="3" maxlength="2000" placeholder="Return details (optional)"
+                class="input resize-y"></textarea>
+              <button class="btn-primary btn-sm" :disabled="submittingReturnOrderId === order.id">
                 {{ submittingReturnOrderId === order.id ? 'Submitting...' : 'Request Return' }}
               </button>
             </form>
-            <p v-else-if="order.status !== 'delivered'" class="text-xs text-gray-600">
+            <p v-else-if="order.status !== 'delivered'" class="text-xs text-content-muted">
               Returns can only be requested after the order is delivered.
             </p>
-            <p v-else class="text-xs text-gray-600">
-              There is an active return request for this order.
-            </p>
-            <p v-if="returnCreateErrors[order.id]" class="text-sm text-red-600">{{ returnCreateErrors[order.id] }}</p>
+            <p v-else class="text-xs text-content-muted">There is an active return request for this order.</p>
+            <p v-if="returnCreateErrors[order.id]" class="alert-error mt-3">{{ returnCreateErrors[order.id] }}</p>
           </div>
 
+          <!-- Return requests -->
           <div v-if="order.return_requests.length > 0" class="space-y-3">
-            <p class="text-sm font-semibold">Return Requests</p>
-            <article v-for="request in order.return_requests" :key="request.id" class="rounded border border-gray-200 p-3 space-y-2">
-              <div class="flex items-center justify-between">
-                <p class="font-medium">Return #{{ request.id }}</p>
-                <p class="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium" :class="returnStatusBadgeClass(request.status)">
+            <p class="card-section-title">Return Requests</p>
+            <article v-for="request in order.return_requests" :key="request.id"
+              class="space-y-3 rounded-control border border-line-default p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="font-semibold text-content-strong">Return #{{ request.id }}</p>
+                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-none"
+                  :class="returnStatusBadgeClass(request.status)">
                   {{ request.status_display }}
-                </p>
+                </span>
               </div>
-              <p class="text-sm"><span class="font-medium">Reason:</span> {{ request.reason }}</p>
-              <p v-if="request.details" class="text-sm text-gray-700">{{ request.details }}</p>
-              <p class="text-xs text-gray-500">Requested: {{ formatDate(request.requested_at) }}</p>
+              <p class="text-sm"><span class="font-medium text-content-muted">Reason:</span> {{ request.reason }}</p>
+              <p v-if="request.details" class="text-sm text-content-default">{{ request.details }}</p>
+              <p class="text-xs text-content-muted">Requested: {{ formatDate(request.requested_at) }}</p>
 
               <ol class="space-y-1">
-                <li v-for="event in request.status_history" :key="event.id" class="text-xs text-gray-700">
+                <li v-for="event in request.status_history" :key="event.id" class="text-xs text-content-muted">
                   {{ formatDate(event.created) }} · {{ event.status_display }}<span v-if="event.note"> · {{ event.note }}</span>
                 </li>
               </ol>
 
-              <div v-if="request.available_next_statuses.length > 0" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <select v-model="selectedReturnStatuses[request.id]" class="border rounded px-3 py-2 text-sm">
+              <div v-if="request.available_next_statuses.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <select v-model="selectedReturnStatuses[request.id]" class="input">
                   <option v-for="option in request.available_next_statuses" :key="option.value" :value="option.value">
                     {{ option.label }}
                   </option>
                 </select>
                 <input v-model="returnStatusNotes[request.id]" type="text" placeholder="Return note (optional)"
-                  class="border rounded px-3 py-2 text-sm sm:col-span-2">
-                <button
-                  @click="updateReturnStatus(order.id, request.id)"
+                  class="input sm:col-span-2">
+                <button type="button" class="btn-primary btn-sm sm:col-span-3"
                   :disabled="updatingReturnRequestId === request.id || !selectedReturnStatuses[request.id]"
-                  class="bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700 disabled:opacity-50 text-sm sm:col-span-3"
-                >
+                  @click="updateReturnStatus(order.id, request.id)">
                   {{ updatingReturnRequestId === request.id ? 'Updating...' : 'Update Return Status' }}
                 </button>
               </div>
 
-              <p v-if="returnStatusErrors[request.id]" class="text-sm text-red-600">{{ returnStatusErrors[request.id] }}</p>
+              <p v-if="returnStatusErrors[request.id]" class="alert-error">{{ returnStatusErrors[request.id] }}</p>
             </article>
           </div>
 
-          <div v-for="item in order.items" :key="item.id" class="flex justify-between text-sm">
-            <span>{{ item.product_name }} x {{ item.quantity }}</span>
-            <span>${{ item.total_price }}</span>
+          <!-- Line items -->
+          <div class="divider pt-4">
+            <div v-for="item in order.items" :key="item.id" class="flex justify-between py-1 text-sm">
+              <span class="text-content-muted">{{ item.product_name }} <span class="text-content-subtle">×{{ item.quantity }}</span></span>
+              <span class="font-semibold tabular-nums text-content-default">${{ item.total_price }}</span>
+            </div>
           </div>
         </div>
       </article>
@@ -433,43 +461,73 @@ const returnStatusNotes = ref<Record<number, string>>({})
 const returnStatusErrors = ref<Record<number, string>>({})
 const updatingReturnRequestId = ref<number | null>(null)
 
-const statusBadgeClass = (status: string) => {
+/**
+ * Single semantic badge vocabulary — replaces the four separate hard-coded
+ * colour maps that used to live on each status family.
+ * Classes are written literally so Tailwind's scanner picks them up.
+ */
+const STATUS_BADGE: Record<string, string> = {
+  pending: 'badge-warn',
+  paid: 'badge-info',
+  processing: 'badge-brand',
+  shipped: 'badge-accent',
+  delivered: 'badge-success',
+  cancelled: 'badge-danger',
+}
+
+const RETURN_BADGE: Record<string, string> = {
+  requested: 'badge-warn',
+  reviewing: 'badge-warn',
+  approved: 'badge-info',
+  received: 'badge-accent',
+  completed: 'badge-success',
+  rejected: 'badge-danger',
+  cancelled: 'badge-neutral',
+}
+
+const PAYMENT_BADGE: Record<string, string> = {
+  pending: 'badge-warn',
+  success: 'badge-success',
+  refunded: 'badge-danger',
+  not_initiated: 'badge-neutral',
+}
+
+const REFUND_BADGE: Record<string, string> = {
+  pending: 'badge-warn',
+  success: 'badge-success',
+  not_initiated: 'badge-neutral',
+}
+
+const statusBadgeClass = (status: string) => STATUS_BADGE[status] || 'badge-neutral'
+const returnStatusBadgeClass = (status: string) => RETURN_BADGE[status] || 'badge-neutral'
+const paymentStatusBadgeClass = (status: string) => PAYMENT_BADGE[status] || 'badge-neutral'
+const refundStatusBadgeClass = (status: string) => REFUND_BADGE[status] || 'badge-neutral'
+
+const paymentStatusLabel = (status: string) => {
   switch (status) {
     case 'pending':
-      return 'bg-yellow-100 text-yellow-800'
-    case 'paid':
-      return 'bg-blue-100 text-blue-700'
-    case 'processing':
-      return 'bg-indigo-100 text-indigo-700'
-    case 'shipped':
-      return 'bg-purple-100 text-purple-700'
-    case 'delivered':
-      return 'bg-green-100 text-green-700'
-    case 'cancelled':
-      return 'bg-red-100 text-red-700'
+      return 'Pending'
+    case 'success':
+      return 'Success'
+    case 'refunded':
+      return 'Refunded'
+    case 'not_initiated':
+      return 'Not Initiated'
     default:
-      return 'bg-gray-100 text-gray-700'
+      return status
   }
 }
 
-const returnStatusBadgeClass = (status: string) => {
+const refundStatusLabel = (status: string) => {
   switch (status) {
-    case 'requested':
-      return 'bg-yellow-100 text-yellow-800'
-    case 'reviewing':
-      return 'bg-amber-100 text-amber-800'
-    case 'approved':
-      return 'bg-blue-100 text-blue-700'
-    case 'received':
-      return 'bg-purple-100 text-purple-700'
-    case 'completed':
-      return 'bg-green-100 text-green-700'
-    case 'rejected':
-      return 'bg-red-100 text-red-700'
-    case 'cancelled':
-      return 'bg-gray-100 text-gray-700'
+    case 'pending':
+      return 'Pending'
+    case 'success':
+      return 'Refunded'
+    case 'not_initiated':
+      return 'Not Initiated'
     default:
-      return 'bg-gray-100 text-gray-700'
+      return status
   }
 }
 
@@ -510,62 +568,6 @@ const canRequestReturn = (order: Order) => {
 }
 
 const canUseWeChatPay = (order: Order) => !order.paid && order.status === 'pending'
-
-const paymentStatusBadgeClass = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'bg-yellow-100 text-yellow-800'
-    case 'success':
-      return 'bg-green-100 text-green-700'
-    case 'refunded':
-      return 'bg-red-100 text-red-700'
-    case 'not_initiated':
-      return 'bg-gray-100 text-gray-700'
-    default:
-      return 'bg-gray-100 text-gray-700'
-  }
-}
-
-const paymentStatusLabel = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'Pending'
-    case 'success':
-      return 'Success'
-    case 'refunded':
-      return 'Refunded'
-    case 'not_initiated':
-      return 'Not Initiated'
-    default:
-      return status
-  }
-}
-
-const refundStatusBadgeClass = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'bg-yellow-100 text-yellow-800'
-    case 'success':
-      return 'bg-green-100 text-green-700'
-    case 'not_initiated':
-      return 'bg-gray-100 text-gray-700'
-    default:
-      return 'bg-gray-100 text-gray-700'
-  }
-}
-
-const refundStatusLabel = (status: string) => {
-  switch (status) {
-    case 'pending':
-      return 'Pending'
-    case 'success':
-      return 'Refunded'
-    case 'not_initiated':
-      return 'Not Initiated'
-    default:
-      return status
-  }
-}
 
 const canUseRefund = (order: Order) => order.paid
 

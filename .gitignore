@@ -39,5 +39,6 @@ dist
 !backend/users/migrations/
 !backend/users/migrations/*.py
 
-# Node
 node_modules
+.playwright-cli/
+.workbuddy

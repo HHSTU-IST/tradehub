@@ -1,113 +1,178 @@
 <template>
-  <section class="space-y-6">
-    <div>
-      <router-link to="/" class="text-blue-600 hover:text-blue-800">
-        ← Back to Products
-      </router-link>
-    </div>
+  <section class="page">
+    <router-link to="/" class="btn-ghost btn-sm -ml-2 self-start">
+      <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+        <path d="M14 6l-6 6 6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      Back to products
+    </router-link>
 
-    <div v-if="loading" class="py-10 text-center">Loading product detail...</div>
-    <div v-else-if="error" class="py-10 text-center text-red-600">{{ error }}</div>
-    <article v-else-if="product" class="rounded-lg bg-white p-6 shadow">
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <img
-          :src="product.image || fallbackImage"
-          :alt="product.name"
-          class="h-80 w-full rounded object-cover"
-        >
-
+    <div v-if="loading" class="card card-body">
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <div class="skeleton aspect-[4/3] w-full"></div>
         <div class="space-y-4">
-          <p class="text-sm text-gray-500">{{ product.category_name }}</p>
-          <h2 class="text-3xl font-bold text-gray-900">{{ product.name }}</h2>
-          <p class="text-2xl font-bold text-blue-600">${{ product.price.toFixed(2) }}</p>
-          <p class="leading-relaxed text-gray-700">{{ product.description || 'No description.' }}</p>
-          <p class="text-sm text-gray-600">
-            Rating: {{ product.average_rating ?? 'N/A' }} / 5
-            ({{ product.comment_count }} comments)
-          </p>
-          <p class="text-sm text-gray-500">Published: {{ formatDate(product.created) }}</p>
-
-          <div class="flex flex-wrap gap-3 pt-2">
-            <button
-              @click="toggleFavorite(product)"
-              class="rounded border px-4 py-2 hover:bg-gray-50"
-              :class="favoritesStore.isFavorite(product.id) ? 'border-red-400 text-red-600' : 'border-gray-300 text-gray-700'"
-            >
-              {{ favoritesStore.isFavorite(product.id) ? 'Favorited' : 'Add to Favorites' }}
-            </button>
-            <button
-              @click="addToCart(product)"
-              class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-            >
-              Add to Cart
-            </button>
-          </div>
+          <div class="skeleton h-4 w-1/4"></div>
+          <div class="skeleton h-8 w-3/4"></div>
+          <div class="skeleton h-6 w-1/3"></div>
+          <div class="skeleton h-20 w-full"></div>
         </div>
       </div>
-    </article>
+    </div>
 
-    <section v-if="!loading && product" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <article class="rounded-lg bg-white p-6 shadow">
-        <h3 class="mb-4 text-xl font-semibold">Customer Reviews</h3>
-        <div v-if="commentsLoading" class="text-sm text-gray-600">Loading comments...</div>
-        <p v-else-if="commentsError" class="text-sm text-red-600">{{ commentsError }}</p>
-        <div v-else-if="comments.length === 0" class="text-sm text-gray-600">
-          No comments yet. Be the first to review this product.
-        </div>
-        <div v-else class="space-y-4">
-          <article
-            v-for="comment in comments"
-            :key="comment.id"
-            class="rounded border border-gray-200 p-3"
-          >
-            <div class="flex items-center justify-between">
-              <p class="font-semibold text-gray-900">{{ comment.author_name }}</p>
-              <p class="text-sm text-gray-500">{{ formatDate(comment.created) }}</p>
+    <div v-else-if="error" class="alert-error">{{ error }}</div>
+
+    <template v-else-if="product">
+      <!-- Hero -->
+      <article class="card overflow-hidden">
+        <div class="grid grid-cols-1 gap-0 lg:grid-cols-2">
+          <div class="media-frame m-4 mb-0 lg:m-6 lg:mr-0">
+            <img :src="product.image || fallbackImage" :alt="product.name" class="aspect-[4/3] w-full object-cover">
+          </div>
+
+          <div class="flex flex-col p-6 lg:p-8">
+            <div class="mb-3 flex items-center gap-2">
+              <span class="badge-brand">{{ product.category_name || 'Uncategorized' }}</span>
+              <span v-if="product.average_rating !== null" class="badge-warn">
+                <svg viewBox="0 0 24 24" fill="currentColor" class="h-3 w-3">
+                  <path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8L12 3Z" />
+                </svg>
+                {{ product.average_rating }} / 5
+              </span>
             </div>
-            <p class="text-sm text-yellow-600">Rating: {{ comment.rating }}/5</p>
-            <p class="mt-1 text-gray-700">{{ comment.content }}</p>
-          </article>
+
+            <h1 class="text-2xl font-bold leading-tight text-content-strong sm:text-3xl">{{ product.name }}</h1>
+
+            <p class="money mt-3 text-3xl">${{ product.price.toFixed(2) }}</p>
+
+            <p class="mt-4 leading-relaxed text-content-muted">{{ product.description || 'No description provided.' }}</p>
+
+            <dl class="mt-5 grid grid-cols-2 gap-3 border-t border-line-subtle pt-5 text-sm">
+              <div>
+                <dt class="text-content-muted">Reviews</dt>
+                <dd class="font-semibold text-content-default">{{ product.comment_count }}</dd>
+              </div>
+              <div>
+                <dt class="text-content-muted">Published</dt>
+                <dd class="font-semibold text-content-default">{{ formatDate(product.created) }}</dd>
+              </div>
+            </dl>
+
+            <div class="mt-6 flex flex-wrap gap-3">
+              <button type="button" class="btn-primary btn-lg flex-1 sm:flex-none" @click="addToCart(product)">
+                <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+                  <path d="M3 4h2.2l2.1 10.4a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.2L20 8H6" stroke="currentColor"
+                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="9.5" cy="19.5" r="1.4" fill="currentColor" />
+                  <circle cx="17" cy="19.5" r="1.4" fill="currentColor" />
+                </svg>
+                Add to Cart
+              </button>
+              <button type="button"
+                :class="favoritesStore.isFavorite(product.id) ? 'btn-favorite-active btn-lg' : 'btn-favorite btn-lg'"
+                @click="toggleFavorite(product)">
+                <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+                  <path
+                    d="M12 20s-7-4.6-9.2-8.1C1.2 9.2 2.4 6 5.4 5.3c1.7-.4 3.4.3 4.4 1.7l1.2 1.6 1.2-1.6c1-1.4 2.7-2.1 4.4-1.7 3 .7 4.2 3.9 2.6 6.6C19 15.4 12 20 12 20Z"
+                    stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"
+                    :fill="favoritesStore.isFavorite(product.id) ? 'currentColor' : 'none'" />
+                </svg>
+                {{ favoritesStore.isFavorite(product.id) ? 'Saved' : 'Add to Favorites' }}
+              </button>
+            </div>
+          </div>
         </div>
       </article>
 
-      <article class="rounded-lg bg-white p-6 shadow">
-        <h3 class="mb-4 text-xl font-semibold">Write a Review</h3>
-        <form class="space-y-3" @submit.prevent="submitComment">
-          <input
-            v-model.trim="commentForm.author_name"
-            type="text"
-            maxlength="100"
-            placeholder="Your name"
-            required
-            class="w-full rounded border border-gray-300 px-3 py-2"
-          >
-          <select
-            v-model.number="commentForm.rating"
-            class="w-full rounded border border-gray-300 px-3 py-2"
-          >
-            <option v-for="value in [5, 4, 3, 2, 1]" :key="value" :value="value">
-              {{ value }} / 5
-            </option>
-          </select>
-          <textarea
-            v-model.trim="commentForm.content"
-            maxlength="2000"
-            placeholder="Share your experience..."
-            required
-            rows="5"
-            class="w-full rounded border border-gray-300 px-3 py-2"
-          ></textarea>
-          <p v-if="commentSubmitError" class="text-sm text-red-600">{{ commentSubmitError }}</p>
-          <button
-            type="submit"
-            :disabled="commentSubmitting"
-            class="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {{ commentSubmitting ? 'Submitting...' : 'Submit Review' }}
-          </button>
-        </form>
-      </article>
-    </section>
+      <!-- Reviews -->
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <article class="card">
+          <div class="card-body">
+            <h3 class="mb-4 flex items-center gap-2 text-lg font-semibold text-content-strong">
+              Customer Reviews
+              <span class="badge-neutral">{{ product.comment_count }}</span>
+            </h3>
+
+            <div v-if="commentsLoading" class="space-y-3">
+              <div v-for="n in 2" :key="`cs-${n}`" class="space-y-2 rounded-control border border-line-default p-4">
+                <div class="skeleton h-4 w-1/3"></div>
+                <div class="skeleton h-4 w-full"></div>
+              </div>
+            </div>
+
+            <p v-else-if="commentsError" class="alert-error">{{ commentsError }}</p>
+
+            <div v-else-if="comments.length === 0" class="empty-state !py-10">
+              <div class="flex h-11 w-11 items-center justify-center rounded-full bg-surface-muted text-content-subtle">
+                <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5">
+                  <path d="M21 12a8 8 0 0 1-11.4 7.2L4 21l1.8-5.6A8 8 0 1 1 21 12Z" stroke="currentColor" stroke-width="1.7"
+                    stroke-linejoin="round" />
+                </svg>
+              </div>
+              <p class="empty-title">No reviews yet</p>
+              <p class="empty-text">Be the first to share your experience.</p>
+            </div>
+
+            <div v-else class="space-y-3">
+              <article v-for="comment in comments" :key="comment.id" class="rounded-control border border-line-default p-4">
+                <div class="flex items-center justify-between gap-3">
+                  <p class="font-semibold text-content-strong">{{ comment.author_name }}</p>
+                  <p class="text-xs text-content-muted">{{ formatDate(comment.created) }}</p>
+                </div>
+                <div class="mt-1.5 flex items-center gap-0.5">
+                  <svg v-for="star in 5" :key="star" viewBox="0 0 24 24" class="h-3.5 w-3.5"
+                    :class="star <= comment.rating ? 'text-amber-400' : 'text-content-subtle'" fill="currentColor">
+                    <path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8L12 3Z" />
+                  </svg>
+                  <span class="ml-1.5 text-xs font-medium text-content-muted">{{ comment.rating }}/5</span>
+                </div>
+                <p class="mt-2 text-sm leading-relaxed text-content-default">{{ comment.content }}</p>
+              </article>
+            </div>
+          </div>
+        </article>
+
+        <article class="card self-start">
+          <div class="card-body">
+            <h3 class="mb-1 text-lg font-semibold text-content-strong">Write a Review</h3>
+            <p class="mb-4 text-sm text-content-muted">Your feedback helps other shoppers.</p>
+
+            <form class="space-y-4" @submit.prevent="submitComment">
+              <div>
+                <label class="label">Your name</label>
+                <input v-model.trim="commentForm.author_name" type="text" maxlength="100" placeholder="Jane Doe" required
+                  class="input">
+              </div>
+
+              <div>
+                <label class="label">Rating</label>
+                <div class="flex items-center gap-1">
+                  <button v-for="value in [1, 2, 3, 4, 5]" :key="value" type="button" class="rounded p-1 transition hover:scale-110"
+                    :aria-label="`Rate ${value} out of 5`" @click="commentForm.rating = value">
+                    <svg viewBox="0 0 24 24" class="h-7 w-7"
+                      :class="value <= commentForm.rating ? 'text-amber-400' : 'text-content-subtle'" fill="currentColor">
+                      <path d="M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.4 9.4l6-.8L12 3Z" />
+                    </svg>
+                  </button>
+                  <span class="ml-2 text-sm font-semibold text-content-muted">{{ commentForm.rating }} / 5</span>
+                </div>
+              </div>
+
+              <div>
+                <label class="label">Your review</label>
+                <textarea v-model.trim="commentForm.content" maxlength="2000" placeholder="Share your experience..."
+                  required rows="5" class="input resize-y"></textarea>
+              </div>
+
+              <p v-if="commentSubmitError" class="alert-error">{{ commentSubmitError }}</p>
+
+              <button type="submit" :disabled="commentSubmitting" class="btn-primary btn-block">
+                {{ commentSubmitting ? 'Submitting...' : 'Submit Review' }}
+              </button>
+            </form>
+          </div>
+        </article>
+      </div>
+    </template>
   </section>
 </template>
 

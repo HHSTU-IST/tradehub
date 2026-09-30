@@ -1,3 +1,568 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   Design tokens (Tailwind v4 CSS-first theme)
+
+   Two layers:
+
+   1. PALETTE (raw colours) — brand-*, ink-*, plus Tailwind's built-in
+      rose/emerald/amber/sky/violet. Used directly only for things that must
+      stay identical in BOTH themes: brand buttons, semantic status colours
+      (green = success, rose = danger, ...), always-white text on colour.
+
+   2. SEMANTIC (theme-aware roles) — surface-*, content-*, line-*.
+      Page components reference ONLY these, so switching themes means swapping
+      this layer's values and nothing else.
+
+   `@theme inline` below is what makes that work: it makes Tailwind emit
+   `var(--...)` in the generated utilities instead of baking the literal value
+   in, so a later `:root` / `.dark` override actually takes effect. Without
+   `inline` the values would be frozen at build time.
+--------------------------------------------------------------------------- */
+@theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+
+  --color-ink-50: #f8fafc;
+  --color-ink-100: #f1f5f9;
+  --color-ink-200: #e2e8f0;
+  --color-ink-300: #cbd5e1;
+  --color-ink-400: #94a3b8;
+  --color-ink-500: #64748b;
+  --color-ink-600: #475569;
+  --color-ink-700: #334155;
+  --color-ink-800: #1e293b;
+  --color-ink-900: #0f172a;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --radius-card: 0.875rem;
+  --radius-control: 0.5rem;
+
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 4px 6px -1px rgb(15 23 42 / 0.07), 0 10px 15px -3px rgb(15 23 42 / 0.08);
+  --shadow-header: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-pop: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.05);
+
+  --max-width-shell: 80rem;
+
+  --animate-fade-up: fade-up 0.28s ease-out both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
+
+  @keyframes fade-up {
+    0% {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-in {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Semantic layer — theme-aware roles.
+
+   `inline` keeps the var() reference instead of resolving it at build time,
+   so the :root / .dark blocks below can override every value at runtime.
+--------------------------------------------------------------------------- */
+@theme inline {
+  /* Surfaces, from the page backdrop up to raised elements */
+  --color-surface-page: var(--surface-page);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
+
+  /* Foreground text, from loudest to quietest */
+  --color-content-strong: var(--content-strong);
+  --color-content-default: var(--content-default);
+  --color-content-muted: var(--content-muted);
+  --color-content-subtle: var(--content-subtle);
+  --color-content-inverse: var(--content-inverse);
+
+  /* Borders and dividers */
+  --color-line-strong: var(--line-strong);
+  --color-line-default: var(--line-default);
+  --color-line-subtle: var(--line-subtle);
+
+  /* Brand accent that follows the theme (lighter in dark mode) */
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+
+  /* Brand-tinted text/icons sitting on a neutral surface. Lighter in dark
+     mode so the wordmark keeps its contrast ratio. */
+  --color-brand-text: var(--brand-text);
+  --color-brand-text-hover: var(--brand-text-hover);
+
+  /* Endpoints of the brand gradient used by logo badges / icon tiles.
+     Brightened in dark mode so the mark does not sink into the page. */
+  --color-brand-gradient-from: var(--brand-gradient-from);
+  --color-brand-gradient-to: var(--brand-gradient-to);
+
+  /* Selected / "active" states — a soft brand wash that has to invert in dark */
+  --color-selected-bg: var(--selected-bg);
+  --color-selected-fg: var(--selected-fg);
+
+  /* Status surfaces. `tint` is the soft wash behind a message, `line` its
+     border, `fg` the readable text on top. Each inverts per theme. */
+  --color-status-success-tint: var(--status-success-tint);
+  --color-status-success-line: var(--status-success-line);
+  --color-status-success-fg: var(--status-success-fg);
+  --color-status-danger-tint: var(--status-danger-tint);
+  --color-status-danger-line: var(--status-danger-line);
+  --color-status-danger-fg: var(--status-danger-fg);
+  --color-status-info-tint: var(--status-info-tint);
+  --color-status-info-line: var(--status-info-line);
+  --color-status-info-fg: var(--status-info-fg);
+  --color-status-warn-tint: var(--status-warn-tint);
+  --color-status-warn-line: var(--status-warn-line);
+  --color-status-warn-fg: var(--status-warn-fg);
+}
+
+/* Light theme (default) */
+:root {
+  --surface-page: var(--color-ink-50);
+  --surface-raised: #ffffff;
+  --surface-muted: var(--color-ink-100);
+  --surface-sunken: var(--color-ink-100);
+
+  --content-strong: var(--color-ink-900);
+  --content-default: var(--color-ink-800);
+  --content-muted: var(--color-ink-500);
+  --content-subtle: var(--color-ink-400);
+  --content-inverse: #ffffff;
+
+  --line-strong: var(--color-ink-300);
+  --line-default: var(--color-ink-200);
+  --line-subtle: var(--color-ink-100);
+
+  --accent: var(--color-brand-600);
+  --accent-hover: var(--color-brand-700);
+  --accent-soft: #ffffff;
+
+  --brand-text: var(--color-brand-600);
+  --brand-text-hover: var(--color-brand-700);
+
+  --brand-gradient-from: var(--color-brand-500);
+  --brand-gradient-to: var(--color-brand-700);
+
+  --selected-bg: var(--color-brand-50);
+  --selected-fg: var(--color-brand-700);
+
+  --status-success-tint: #ecfdf5;
+  --status-success-line: #a7f3d0;
+  --status-success-fg: #047857;
+  --status-danger-tint: #fff1f2;
+  --status-danger-line: #fecdd3;
+  --status-danger-fg: #be123c;
+  --status-info-tint: #f0f9ff;
+  --status-info-line: #bae6fd;
+  --status-info-fg: #0369a1;
+  --status-warn-tint: #fffbeb;
+  --status-warn-line: #fde68a;
+  --status-warn-fg: #b45309;
+
+  color-scheme: light;
+}
+
+/* Dark theme */
+.dark {
+  --surface-page: #0b1120;
+  --surface-raised: #151d2e;
+  --surface-muted: #1e293b;
+  --surface-sunken: #0f172a;
+
+  --content-strong: #f8fafc;
+  --content-default: #e2e8f0;
+  --content-muted: #94a3b8;
+  --content-subtle: #64748b;
+  --content-inverse: #0f172a;
+
+  --line-strong: #334155;
+  --line-default: #253248;
+  --line-subtle: #1e293b;
+
+  --accent: var(--color-brand-400);
+  --accent-hover: var(--color-brand-300);
+  --accent-soft: #0f172a;
+
+  --brand-text: var(--color-brand-400);
+  --brand-text-hover: var(--color-brand-300);
+
+  --brand-gradient-from: var(--color-brand-400);
+  --brand-gradient-to: var(--color-brand-600);
+
+  --selected-bg: rgb(99 102 241 / 0.16);
+  --selected-fg: var(--color-brand-300);
+
+  --status-success-tint: rgb(16 185 129 / 0.13);
+  --status-success-line: rgb(16 185 129 / 0.3);
+  --status-success-fg: #6ee7b7;
+  --status-danger-tint: rgb(244 63 94 / 0.13);
+  --status-danger-line: rgb(244 63 94 / 0.3);
+  --status-danger-fg: #fda4af;
+  --status-info-tint: rgb(14 165 233 / 0.13);
+  --status-info-line: rgb(14 165 233 / 0.3);
+  --status-info-fg: #7dd3fc;
+  --status-warn-tint: rgb(245 158 11 / 0.13);
+  --status-warn-line: rgb(245 158 11 / 0.3);
+  --status-warn-fg: #fcd34d;
+
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------------------
+   Base
+--------------------------------------------------------------------------- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-surface-page font-sans text-content-default antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-content-strong;
+    letter-spacing: -0.015em;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2;
+    --tw-ring-offset-color: var(--surface-page);
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--line-strong);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--content-subtle);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Components
+
+   NOTE: Tailwind v4's `@apply` only resolves *real utility classes* — it cannot
+   apply another custom component class. So every composite class below is
+   written out in full instead of `@apply btn ...`.
+--------------------------------------------------------------------------- */
+@layer components {
+  /* --- Layout ------------------------------------------------------------ */
+  .shell {
+    @apply mx-auto w-full max-w-shell px-4 sm:px-6 lg:px-8;
+  }
+
+  .page {
+    @apply space-y-6 animate-fade-up;
+  }
+
+  .page-title {
+    @apply text-2xl font-bold tracking-tight text-content-strong sm:text-3xl;
+  }
+
+  .page-subtitle {
+    @apply text-sm text-content-muted;
+  }
+
+  .panel {
+    @apply w-full max-w-2xl space-y-6 rounded-card border border-line-default bg-surface-raised p-6 shadow-card sm:p-8;
+  }
+
+  /* --- Card ------------------------------------------------------------- */
+  .card {
+    @apply rounded-card border border-line-default bg-surface-raised shadow-card;
+  }
+
+  .card-body {
+    @apply p-5 sm:p-6;
+  }
+
+  .card-hover {
+    @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-line-strong hover:shadow-card-hover;
+  }
+
+  .card-section-title {
+    @apply text-sm font-semibold uppercase tracking-wide text-content-muted;
+  }
+
+  /* --- Buttons ----------------------------------------------------------
+     Brand / status buttons keep fixed palette colours on purpose: a green
+     "success" button should read as green in both themes. */
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-success,
+  .btn-danger,
+  .btn-ghost,
+  .btn-amber,
+  .btn-dark,
+  .btn-favorite,
+  .btn-favorite-active {
+    @apply inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control
+      px-4 py-2 text-sm font-semibold leading-5 transition duration-150 ease-out
+      disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800;
+  }
+
+  .btn-secondary {
+    @apply border border-line-strong bg-surface-raised text-content-default hover:border-content-subtle hover:bg-surface-muted active:bg-surface-sunken;
+  }
+
+  .btn-success {
+    @apply bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 active:bg-emerald-800;
+  }
+
+  .btn-danger {
+    @apply bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:bg-rose-800;
+  }
+
+  .btn-ghost {
+    @apply text-content-default hover:bg-surface-muted hover:text-content-strong;
+  }
+
+  .btn-amber {
+    @apply bg-amber-500 text-white shadow-sm hover:bg-amber-600 active:bg-amber-700;
+  }
+
+  .btn-dark {
+    @apply bg-ink-800 text-white shadow-sm hover:bg-ink-900 active:bg-black;
+  }
+
+  .btn-favorite {
+    @apply border border-line-strong bg-surface-raised text-content-default hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600;
+  }
+
+  .btn-favorite-active {
+    @apply border border-rose-300 bg-rose-50 text-rose-600;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .btn-lg {
+    @apply px-5 py-2.5 text-base;
+  }
+
+  .btn-block {
+    @apply w-full;
+  }
+
+  /* --- Forms ------------------------------------------------------------ */
+  .input {
+    @apply block w-full rounded-control border border-line-strong bg-surface-raised px-3 py-2 text-sm text-content-strong
+      shadow-sm transition duration-150 placeholder:text-content-subtle
+      hover:border-content-subtle focus:border-accent focus:ring-2 focus:ring-brand-500/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-content-default;
+  }
+
+  .field-hint {
+    @apply mt-1.5 text-xs text-content-muted;
+  }
+
+  .field-error {
+    @apply mt-1.5 text-xs font-medium text-rose-600;
+  }
+
+  .checkbox-row {
+    @apply flex items-center gap-2.5 rounded-control border border-line-strong bg-surface-raised px-3 py-2.5
+      text-sm text-content-default transition hover:border-content-subtle;
+  }
+
+  .checkbox-row input[type='checkbox'] {
+    @apply h-4 w-4 rounded border-line-strong accent-brand-600;
+  }
+
+  /* --- Badges & chips ---------------------------------------------------- */
+  .badge,
+  .badge-neutral,
+  .badge-brand,
+  .badge-success,
+  .badge-warn,
+  .badge-info,
+  .badge-accent,
+  .badge-danger {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold leading-none;
+  }
+
+  .badge-neutral {
+    @apply bg-surface-muted text-content-muted;
+  }
+
+  .badge-brand {
+    @apply bg-selected-bg text-selected-fg;
+  }
+
+  .badge-success {
+    @apply bg-status-success-tint text-status-success-fg;
+  }
+
+  .badge-warn {
+    @apply bg-status-warn-tint text-status-warn-fg;
+  }
+
+  .badge-info {
+    @apply bg-status-info-tint text-status-info-fg;
+  }
+
+  .badge-accent {
+    @apply bg-violet-50 text-violet-700;
+  }
+
+  .badge-danger {
+    @apply bg-status-danger-tint text-status-danger-fg;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface-raised px-3.5 py-1.5
+      text-sm font-medium text-content-default transition duration-150
+      hover:border-content-subtle hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .chip-active {
+    @apply border-brand-500 bg-selected-bg text-selected-fg hover:border-brand-600;
+  }
+
+  /* --- Alerts ----------------------------------------------------------- */
+  .alert,
+  .alert-error,
+  .alert-success,
+  .alert-info {
+    @apply rounded-control border px-4 py-3 text-sm;
+  }
+
+  .alert-error {
+    @apply border-status-danger-line bg-status-danger-tint text-status-danger-fg;
+  }
+
+  .alert-success {
+    @apply border-status-success-line bg-status-success-tint text-status-success-fg;
+  }
+
+  .alert-info {
+    @apply border-status-info-line bg-status-info-tint text-status-info-fg;
+  }
+
+  /* --- Empty / loading states ------------------------------------------- */
+  .empty-state {
+    @apply flex flex-col items-center justify-center gap-2 rounded-card border border-dashed
+      border-line-strong bg-surface-raised px-6 py-14 text-center;
+  }
+
+  .empty-title {
+    @apply text-base font-semibold text-content-default;
+  }
+
+  .empty-text {
+    @apply max-w-sm text-sm text-content-muted;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-control bg-surface-muted;
+  }
+
+  /* --- Misc ------------------------------------------------------------- */
+  .money {
+    @apply font-bold tabular-nums tracking-tight text-accent;
+  }
+
+  .link {
+    @apply font-medium text-accent underline-offset-2 transition hover:underline;
+  }
+
+  .divider {
+    @apply border-t border-line-default;
+  }
+
+  .surface-muted {
+    @apply rounded-control border border-line-default bg-surface-page;
+  }
+
+  .media-frame {
+    @apply overflow-hidden rounded-control bg-surface-muted;
+  }
+
+  .product-media {
+    @apply aspect-[4/3] w-full object-cover transition duration-300 ease-out group-hover:scale-[1.03];
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Dark-mode adjustments for the fixed-palette bits.
+
+   The semantic layer already handles surfaces / text / lines. What is left is
+   the status vocabulary: a `*-50` tint that reads as a soft background in light
+   mode becomes a glaring bright patch on a dark surface, so each one gets a
+   translucent tint plus a lighter foreground.
+--------------------------------------------------------------------------- */
+@layer components {
+  .dark .badge-accent {
+    @apply bg-violet-500/15 text-violet-300;
+  }
+
+  .dark .btn-favorite {
+    @apply hover:border-rose-500/50 hover:bg-rose-500/12 hover:text-rose-300;
+  }
+
+  .dark .btn-favorite-active {
+    @apply border-rose-500/50 bg-rose-500/15 text-rose-300;
+  }
+
+  .dark .field-error {
+    @apply text-rose-400;
+  }
+}

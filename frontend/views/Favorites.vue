@@ -1,37 +1,61 @@
 <template>
-  <section class="space-y-6">
-    <div class="flex items-center justify-between">
-      <h2 class="text-2xl font-bold">Favorites</h2>
-      <span class="text-gray-600">{{ favoritesStore.total }} items</span>
+  <section class="page">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 class="page-title">Favorites</h2>
+        <p class="page-subtitle mt-1">
+          {{ favoritesStore.total }} {{ favoritesStore.total === 1 ? 'saved item' : 'saved items' }}
+        </p>
+      </div>
+      <router-link to="/" class="btn-secondary btn-sm">Browse products</router-link>
     </div>
 
-    <div v-if="favoritesStore.loading" class="text-center py-8">Loading...</div>
-    <div v-else-if="favoritesStore.items.length === 0" class="text-center py-8">
-      <p class="text-gray-600">You have no favorite products yet.</p>
-      <router-link to="/" class="text-blue-600 hover:text-blue-800 mt-4 inline-block">
-        Browse Products
-      </router-link>
+    <div v-if="favoritesStore.loading" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-for="n in 3" :key="`sk-${n}`" class="card card-body space-y-4">
+        <div class="skeleton aspect-[4/3] w-full"></div>
+        <div class="skeleton h-5 w-3/4"></div>
+        <div class="skeleton h-4 w-full"></div>
+      </div>
     </div>
-    <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      <article v-for="item in favoritesStore.items" :key="item.id" class="bg-white rounded-lg shadow p-6">
-        <img :src="item.image || fallbackImage" :alt="item.name" class="w-full h-48 object-cover rounded mb-4">
-        <h3 class="text-lg font-semibold mb-2">{{ item.name }}</h3>
-        <p class="text-gray-600 mb-4">{{ item.description }}</p>
-        <div class="flex justify-between items-center gap-2">
-          <span class="text-xl font-bold text-blue-600">${{ item.price }}</span>
-          <div class="flex gap-2">
-            <router-link
-              :to="`/products/${item.id}`"
-              class="border border-gray-300 text-gray-700 px-3 py-2 rounded hover:bg-gray-50"
-            >
-              Details
-            </router-link>
-            <button @click="removeFavorite(item.id)" class="border border-red-400 text-red-600 px-3 py-2 rounded hover:bg-red-50">
-              Remove
-            </button>
-            <button @click="addToCart(item)" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-              Add to Cart
-            </button>
+
+    <div v-else-if="favoritesStore.items.length === 0" class="empty-state">
+      <div class="flex h-14 w-14 items-center justify-center rounded-full bg-status-danger-tint text-status-danger-fg">
+        <svg viewBox="0 0 24 24" fill="none" class="h-7 w-7">
+          <path
+            d="M12 20s-7-4.6-9.2-8.1C1.2 9.2 2.4 6 5.4 5.3c1.7-.4 3.4.3 4.4 1.7l1.2 1.6 1.2-1.6c1-1.4 2.7-2.1 4.4-1.7 3 .7 4.2 3.9 2.6 6.6C19 15.4 12 20 12 20Z"
+            stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+      </div>
+      <p class="empty-title">No favorites yet</p>
+      <p class="empty-text">Tap the heart icon on any product to save it here for later.</p>
+      <router-link to="/" class="btn-primary mt-2">Browse products</router-link>
+    </div>
+
+    <div v-else class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <article v-for="item in favoritesStore.items" :key="item.id" class="group card card-hover flex flex-col overflow-hidden">
+        <router-link :to="`/products/${item.id}`" class="media-frame m-4 mb-0 block">
+          <img :src="item.image || fallbackImage" :alt="item.name" class="product-media" loading="lazy">
+        </router-link>
+
+        <div class="flex flex-1 flex-col p-4">
+          <h3 class="text-base font-semibold leading-snug text-content-strong">
+            <router-link :to="`/products/${item.id}`" class="transition hover:text-brand-text-hover">{{ item.name }}</router-link>
+          </h3>
+          <p class="mt-1.5 line-clamp-2 flex-1 text-sm text-content-muted">{{ item.description }}</p>
+
+          <div class="mt-4 flex items-center justify-between gap-3 border-t border-line-subtle pt-4">
+            <span class="money text-xl">${{ item.price }}</span>
+            <div class="flex items-center gap-2">
+              <router-link :to="`/products/${item.id}`" class="btn-secondary btn-sm">Details</router-link>
+              <button type="button" title="Remove from favorites"
+                class="btn-favorite btn-sm !px-2.5 hover:border-rose-400" @click="removeFavorite(item.id)">
+                <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4">
+                  <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button type="button" class="btn-primary btn-sm" @click="addToCart(item)">Add to Cart</button>
+            </div>
           </div>
         </div>
       </article>

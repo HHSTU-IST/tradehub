@@ -1,32 +1,48 @@
 <template>
-  <section class="mx-auto max-w-lg space-y-6 rounded-lg bg-white p-6 shadow">
-    <h2 class="text-2xl font-bold">WeChat Scan Confirmation</h2>
+  <section class="panel mx-auto max-w-lg">
+    <div class="text-center">
+      <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-card bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-sm">
+        <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6">
+          <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          <path d="M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      </span>
+      <h2 class="page-title mt-4">WeChat Scan Confirmation</h2>
+      <p class="page-subtitle mt-1">Confirm your identity to finish signing in on the desktop.</p>
+    </div>
 
-    <p class="text-sm text-gray-600 break-all">
-      Session: {{ sessionId }}
-    </p>
+    <div class="surface-muted p-3">
+      <div class="flex items-center justify-between gap-3 text-sm">
+        <span class="text-content-muted">Session</span>
+        <span class="truncate font-mono text-xs text-content-default">{{ sessionId }}</span>
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-3 text-sm">
+        <span class="text-content-muted">Status</span>
+        <span class="badge" :class="statusBadgeClass">{{ status }}</span>
+      </div>
+    </div>
 
-    <p class="text-sm">
-      <span class="font-semibold">Status:</span>
-      <span class="ml-1 capitalize">{{ status }}</span>
-    </p>
+    <form class="space-y-4" @submit.prevent="confirmScanLogin">
+      <div>
+        <label class="label" for="scan-username">Username</label>
+        <input id="scan-username" v-model.trim="form.username" type="text" required placeholder="Your username" class="input"
+          autocomplete="username">
+      </div>
+      <div>
+        <label class="label" for="scan-password">Password</label>
+        <input id="scan-password" v-model="form.password" type="password" required placeholder="••••••••" class="input"
+          autocomplete="current-password">
+      </div>
 
-    <form class="space-y-3" @submit.prevent="confirmScanLogin">
-      <input v-model.trim="form.username" type="text" required placeholder="Username" autocomplete="username"
-        class="w-full rounded border border-gray-300 px-3 py-2">
-      <input v-model="form.password" type="password" required placeholder="Password" autocomplete="current-password"
-        class="w-full rounded border border-gray-300 px-3 py-2">
+      <p v-if="errorMessage" class="alert-error">{{ errorMessage }}</p>
+      <p v-if="successMessage" class="alert-success">{{ successMessage }}</p>
 
-      <p v-if="errorMessage" class="text-sm text-red-600">{{ errorMessage }}</p>
-      <p v-if="successMessage" class="text-sm text-green-700">{{ successMessage }}</p>
-
-      <div class="flex gap-2">
-        <button type="submit" :disabled="submitting || status !== 'pending'"
-          class="flex-1 rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50">
+      <div class="flex flex-col gap-2 sm:flex-row">
+        <button type="submit" :disabled="submitting || status !== 'pending'" class="btn-primary flex-1">
           {{ submitting ? 'Confirming...' : 'Confirm WeChat Login' }}
         </button>
-        <button type="button" @click="loadStatus" :disabled="submitting"
-          class="flex-1 rounded border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+        <button type="button" :disabled="submitting" class="btn-secondary flex-1" @click="loadStatus">
           Refresh Status
         </button>
       </div>
@@ -35,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import api from '@/api'
@@ -54,6 +70,19 @@ const status = ref('pending')
 const submitting = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+
+const statusBadgeClass = computed(() => {
+  switch (status.value) {
+    case 'confirmed':
+    case 'consumed':
+      return 'badge-success'
+    case 'expired':
+    case 'invalid':
+      return 'badge-danger'
+    default:
+      return 'badge-warn'
+  }
+})
 
 const loadStatus = async () => {
   if (!sessionId) {

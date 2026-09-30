@@ -16,6 +16,10 @@ export const useCartStore = defineStore('cart', () => {
         return items.value.reduce((sum, item) => sum + (item.price * item.quantity), 0)
     })
 
+    const count = computed(() => {
+        return items.value.reduce((sum, item) => sum + item.quantity, 0)
+    })
+
     const addItem = (product: any) => {
         const existingItem = items.value.find(item => item.id === product.id)
         if (existingItem) {
@@ -58,6 +62,7 @@ export const useCartStore = defineStore('cart', () => {
     return {
         items,
         total,
+        count,
         addItem,
         removeItem,
         increaseQuantity,
