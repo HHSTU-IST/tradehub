@@ -5,7 +5,7 @@
         <h2 class="page-title">Shipping Addresses</h2>
         <p class="page-subtitle mt-1">Manage where your orders are delivered.</p>
       </div>
-      <button type="button" class="btn-secondary btn-sm" :disabled="loading || !username" @click="loadAddresses">
+      <button type="button" class="btn-secondary btn-sm" :disabled="loading || !username || !currentPassword" @click="loadAddresses">
         <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" :class="{ 'animate-spin': loading }">
           <path d="M20 11a8 8 0 1 0-1.6 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           <path d="M20 5v6h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -19,7 +19,7 @@
       <div class="card-body">
         <h3 class="mb-1 text-base font-semibold text-content-strong">Account verification</h3>
         <p class="mb-4 text-sm text-content-muted">
-          Enter your username and current password. The password is required for any create, update or delete action.
+          Enter your username and current password. The password is required to view your saved addresses and for any create, update or delete action.
         </p>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -275,7 +275,7 @@ const mapServerError = (error: any) => {
 }
 
 const loadAddresses = async () => {
-  if (!username.value) {
+  if (!username.value || !currentPassword.value) {
     return
   }
 
@@ -283,8 +283,9 @@ const loadAddresses = async () => {
   loadError.value = ''
   successMessage.value = ''
   try {
-    const response = await api.get('/auth/addresses/', {
-      params: { username: username.value },
+    const response = await api.post('/auth/addresses/list/', {
+      username: username.value,
+      current_password: currentPassword.value,
     })
     addresses.value = response.data.addresses || []
   } catch (error: any) {

@@ -33,11 +33,12 @@ ipython_config.py
 
 .venv
 .python-version
-uv.lock
-migrations
 dist
-!backend/users/migrations/
-!backend/users/migrations/*.py
+
+# Local secrets (keep the example template tracked)
+.env
+.env.*
+!.env.example
 
 node_modules
 .playwright-cli/

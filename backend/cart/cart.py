@@ -20,17 +20,37 @@ class Cart:
         """
         Iterate over the items in the cart and get the products
         from the database.
+
+        Yields freshly built item dicts rather than mutating the
+        session-backed entries: attaching Product instances or Decimal
+        prices onto the stored dicts would leak non-JSON-serializable
+        objects into the session whenever a later save() runs.
         """
         product_ids = self.cart.keys()
-        # get the product objects and add them to the cart
-        products = Product.objects.filter(id__in=product_ids)
-        cart = self.cart.copy()
-        for product in products:
-            cart[str(product.id)]["product"] = product
-        for item in cart.values():
-            item["price"] = Decimal(item["price"])
-            item["total_price"] = item["price"] * item["quantity"]
-            yield item
+        products = {
+            str(product.id): product for product in Product.objects.filter(
+                id__in=product_ids
+            )
+        }
+        # purge session entries whose product no longer exists in the DB,
+        # otherwise downstream consumers blow up on the missing "product" key
+        stale_ids = [key for key in self.cart if key not in products]
+        if stale_ids:
+            for key in stale_ids:
+                del self.cart[key]
+            self.save()
+        for key in list(self.cart.keys()):
+            product = products.get(key)
+            if product is None:
+                continue
+            stored = self.cart[key]
+            price = Decimal(stored["price"])
+            yield {
+                "product": product,
+                "quantity": stored["quantity"],
+                "price": price,
+                "total_price": price * stored["quantity"],
+            }
 
     def __len__(self):
         """

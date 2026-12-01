@@ -110,6 +110,7 @@ const status = ref('pending')
 const expiresIn = ref(0)
 const username = ref('')
 const loginTicket = ref('')
+const pollToken = ref('')
 const errorMessage = ref('')
 const loginSuccessMessage = ref('')
 const loggedInUser = ref<LoggedInUser | null>(null)
@@ -181,7 +182,9 @@ const pollStatus = async () => {
     return
   }
   try {
-    const response = await api.get(`/auth/scan-login/status/${sessionId.value}/`)
+    const response = await api.get(`/auth/scan-login/status/${sessionId.value}/`, {
+      params: { poll_token: pollToken.value },
+    })
     if (response.data?.provider && response.data.provider !== WECHAT_PROVIDER) {
       errorMessage.value = 'Only WeChat scan login is supported.'
       stopPolling()
@@ -220,12 +223,14 @@ const startNewSession = async () => {
   loggedInUser.value = null
   username.value = ''
   loginTicket.value = ''
+  pollToken.value = ''
 
   try {
     const response = await api.post('/auth/scan-login/session/', {
       provider: WECHAT_PROVIDER,
     })
     sessionId.value = response.data.session_id
+    pollToken.value = response.data.poll_token || ''
     status.value = response.data.status
     expiresIn.value = response.data.expires_in
     await pollStatus()

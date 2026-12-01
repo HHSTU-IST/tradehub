@@ -18,6 +18,12 @@
       </form>
     </div>
 
+    <p v-if="listError" class="alert-error mt-4">{{ listError }}</p>
+    <p v-else-if="isAdmin" class="mt-4">
+      <span class="badge-brand">Admin mode</span>
+      <span class="ml-2 text-xs text-content-muted">Viewing all orders; you can update order and return statuses.</span>
+    </p>
+
     <div v-if="loading" class="space-y-4">
       <div v-for="n in 3" :key="`sk-${n}`" class="card card-body space-y-3">
         <div class="skeleton h-5 w-1/4"></div>
@@ -112,7 +118,7 @@
           </div>
 
           <!-- Update status -->
-          <div v-if="order.available_next_statuses.length > 0" class="surface-muted p-4">
+          <div v-if="isAdmin && order.available_next_statuses.length > 0" class="surface-muted p-4">
             <p class="card-section-title mb-3">Update Order Status</p>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <select v-model="selectedStatuses[order.id]" class="input">
@@ -306,7 +312,7 @@
                 </li>
               </ol>
 
-              <div v-if="request.available_next_statuses.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div v-if="isAdmin && request.available_next_statuses.length > 0" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <select v-model="selectedReturnStatuses[request.id]" class="input">
                   <option v-for="option in request.available_next_statuses" :key="option.value" :value="option.value">
                     {{ option.label }}
@@ -340,6 +346,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import api from '@/api'
 
@@ -429,10 +436,14 @@ interface Order {
 
 const ACTIVE_RETURN_STATUSES = ['requested', 'reviewing', 'approved', 'received']
 
+const route = useRoute()
+
 const loading = ref(false)
 const orders = ref<Order[]>([])
 const emailFilter = ref('')
 const selectedOrderId = ref<number | null>(null)
+const isAdmin = ref(false)
+const listError = ref('')
 
 const selectedStatuses = ref<Record<number, string>>({})
 const statusNotes = ref<Record<number, string>>({})
@@ -571,19 +582,49 @@ const canUseWeChatPay = (order: Order) => !order.paid && order.status === 'pendi
 
 const canUseRefund = (order: Order) => order.paid
 
+const emailForOrder = (orderId: number) => {
+  const order = orders.value.find((entry) => entry.id === orderId)
+  return order?.email || emailFilter.value
+}
+
+const checkAdmin = async () => {
+  try {
+    const response = await api.get('/auth/admin/status/')
+    isAdmin.value = Boolean(response.data?.authenticated)
+  } catch (error) {
+    console.error('Failed to check admin status:', error)
+    isAdmin.value = false
+  }
+}
+
 const loadOrders = async () => {
+  if (!isAdmin.value && !emailFilter.value) {
+    orders.value = []
+    selectedOrderId.value = null
+    listError.value = 'Enter the email you used to place orders, or sign in as admin, to view them.'
+    return
+  }
+
+  listError.value = ''
   loading.value = true
   try {
-    const query = emailFilter.value ? `?email=${encodeURIComponent(emailFilter.value)}` : ''
-    const response = await api.get(`/orders/${query}`)
+    const params: Record<string, string> = {}
+    if (emailFilter.value) {
+      params.email = emailFilter.value
+    }
+    const response = await api.get('/orders/', { params })
     orders.value = response.data
     orders.value.forEach(initializeControls)
     if (selectedOrderId.value && !orders.value.some((order) => order.id === selectedOrderId.value)) {
       selectedOrderId.value = null
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('Failed to load orders:', error)
     orders.value = []
+    listError.value =
+      error?.response?.data?.email?.[0] ||
+      error?.response?.data?.detail ||
+      'Failed to load orders.'
   } finally {
     loading.value = false
   }
@@ -593,7 +634,9 @@ const queryWeChatPaymentStatus = async (orderId: number) => {
   queryingPaymentOrderId.value = orderId
   paymentErrors.value[orderId] = ''
   try {
-    const response = await api.get(`/orders/${orderId}/wechat-pay/status/`)
+    const response = await api.get(`/orders/${orderId}/wechat-pay/status/`, {
+      params: { email: emailForOrder(orderId) },
+    })
     paymentSessions.value[orderId] = response.data
     if (response.data.status === 'success') {
       await refreshOrder(orderId)
@@ -611,7 +654,9 @@ const createWeChatPayment = async (orderId: number) => {
   creatingPaymentOrderId.value = orderId
   paymentErrors.value[orderId] = ''
   try {
-    const response = await api.post(`/orders/${orderId}/wechat-pay/create/`, {})
+    const response = await api.post(`/orders/${orderId}/wechat-pay/create/`, {
+      email: emailForOrder(orderId),
+    })
     paymentSessions.value[orderId] = response.data
   } catch (error: any) {
     paymentErrors.value[orderId] =
@@ -634,6 +679,7 @@ const confirmWeChatPayment = async (orderId: number) => {
   try {
     const response = await api.post(`/orders/${orderId}/wechat-pay/confirm/`, {
       out_trade_no: session.out_trade_no,
+      email: emailForOrder(orderId),
     })
     paymentSessions.value[orderId] = response.data
     await refreshOrder(orderId)
@@ -650,7 +696,9 @@ const queryRefundStatus = async (orderId: number) => {
   queryingRefundOrderId.value = orderId
   refundErrors.value[orderId] = ''
   try {
-    const response = await api.get(`/orders/${orderId}/refund/status/`)
+    const response = await api.get(`/orders/${orderId}/refund/status/`, {
+      params: { email: emailForOrder(orderId) },
+    })
     refundSessions.value[orderId] = response.data
     if (response.data.status === 'success') {
       await refreshOrder(orderId)
@@ -671,6 +719,7 @@ const createRefund = async (orderId: number) => {
   try {
     const payload: Record<string, string> = {
       reason: refundReasons.value[orderId] || 'Customer requested refund',
+      email: emailForOrder(orderId),
     }
     if (refundAmounts.value[orderId]) {
       payload.amount = refundAmounts.value[orderId]
@@ -698,6 +747,7 @@ const confirmRefund = async (orderId: number) => {
   try {
     const response = await api.post(`/orders/${orderId}/refund/confirm/`, {
       out_refund_no: session.out_refund_no,
+      email: emailForOrder(orderId),
     })
     refundSessions.value[orderId] = response.data
     await refreshOrder(orderId)
@@ -712,7 +762,9 @@ const confirmRefund = async (orderId: number) => {
 }
 
 const refreshOrder = async (orderId: number) => {
-  const response = await api.get(`/orders/${orderId}/tracking/`)
+  const response = await api.get(`/orders/${orderId}/tracking/`, {
+    params: { email: emailForOrder(orderId) },
+  })
   const index = orders.value.findIndex((order) => order.id === orderId)
   if (index !== -1) {
     orders.value[index] = response.data
@@ -767,6 +819,7 @@ const submitReturnRequest = async (orderId: number) => {
     await api.post(`/orders/${orderId}/returns/`, {
       reason: returnReasons.value[orderId] || '',
       details: returnDetails.value[orderId] || '',
+      email: emailForOrder(orderId),
     })
     returnReasons.value[orderId] = ''
     returnDetails.value[orderId] = ''
@@ -810,7 +863,12 @@ const formatDate = (value: string) => {
   return new Date(value).toLocaleString()
 }
 
-onMounted(() => {
-  loadOrders()
+onMounted(async () => {
+  const queryEmail = route.query.email
+  if (typeof queryEmail === 'string' && queryEmail) {
+    emailFilter.value = queryEmail
+  }
+  await checkAdmin()
+  await loadOrders()
 })
 </script>

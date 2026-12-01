@@ -387,7 +387,7 @@ const checkout = async () => {
     if (response.status === 201) {
       cartStore.clearCart()
       removeCoupon()
-      router.push('/orders')
+      router.push({ path: '/orders', query: { email: response.data.email } })
     }
   } catch (error: any) {
     checkoutError.value = error?.response?.data?.detail || 'Checkout failed. Please try again.'

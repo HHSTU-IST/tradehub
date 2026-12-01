@@ -16,15 +16,23 @@
       </div>
     </div>
 
-    <div class="surface-muted p-4">
-      <label class="label" for="profile-username">Username</label>
-      <div class="flex flex-col gap-2 sm:flex-row">
-        <input id="profile-username" v-model.trim="queryUsername" type="text" placeholder="Enter your username"
-          class="input flex-1" @keyup.enter="loadProfile">
-        <button type="button" class="btn-primary shrink-0" :disabled="loadingProfile || !queryUsername" @click="loadProfile">
-          {{ loadingProfile ? 'Loading...' : 'Load Profile' }}
-        </button>
+    <div class="surface-muted space-y-3 p-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="profile-username">Username</label>
+          <input id="profile-username" v-model.trim="queryUsername" type="text" placeholder="Enter your username"
+            class="input" @keyup.enter="loadProfile">
+        </div>
+        <div>
+          <label class="label" for="profile-query-password">Current password</label>
+          <input id="profile-query-password" v-model="queryPassword" type="password" placeholder="••••••••" class="input"
+            autocomplete="current-password" @keyup.enter="loadProfile">
+          <p class="field-hint">Skip if you are already signed in; otherwise confirm your password to view the profile.</p>
+        </div>
       </div>
+      <button type="button" class="btn-primary w-full sm:w-auto" :disabled="loadingProfile || !queryUsername" @click="loadProfile">
+        {{ loadingProfile ? 'Loading...' : 'Load Profile' }}
+      </button>
     </div>
 
     <p v-if="loadError" class="alert-error">{{ loadError }}</p>
@@ -131,6 +139,7 @@ interface UserProfile {
 }
 
 const queryUsername = ref('')
+const queryPassword = ref('')
 const profile = ref<UserProfile | null>(null)
 const loadingProfile = ref(false)
 const updatingProfile = ref(false)
@@ -170,12 +179,22 @@ const loadProfile = async () => {
   try {
     const response = await api.post('/auth/profile/', {
       username: queryUsername.value,
+      current_password: queryPassword.value,
     })
     profile.value = response.data.user
     updateEditForm(response.data.user)
   } catch (error: any) {
     profile.value = null
-    loadError.value = error?.response?.data?.detail || 'Failed to load profile.'
+    const status = error?.response?.status
+    const data = error?.response?.data || {}
+    if (status === 401 || status === 403) {
+      loadError.value = 'Enter your current password, or sign in, to view this profile.'
+    } else {
+      loadError.value =
+        data.current_password?.[0] ||
+        data.detail ||
+        'Failed to load profile.'
+    }
   } finally {
     loadingProfile.value = false
   }
@@ -230,6 +249,7 @@ const logoutUser = async () => {
     const response = await api.post('/auth/logout/', {})
     localStorage.removeItem('tradehub_user')
     queryUsername.value = ''
+    queryPassword.value = ''
     profile.value = null
     resetEditForm()
     updateSuccess.value = response.data?.message || 'Logout successful.'

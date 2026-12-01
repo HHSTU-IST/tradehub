@@ -40,12 +40,11 @@ class Coupon(models.Model):
             return Decimal("0.00")
 
         if self.discount_type == self.DISCOUNT_TYPE_PERCENT:
-            discount = (amount_value * self.discount_value) / Decimal("100")
+            discount = (amount_value * self.discount_value) / Decimal(100)
         else:
             discount = self.discount_value
 
-        if discount > amount_value:
-            discount = amount_value
+        discount = min(discount, amount_value)
 
         return discount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 

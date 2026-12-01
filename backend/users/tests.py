@@ -170,7 +170,7 @@ class ScanLoginTests(APITestCase):
             "/api/auth/scan-login/session/", {"provider": "wechat"}, format="json"
         )
         assert response.status_code == status.HTTP_201_CREATED
-        return response.data["session_id"]
+        return response.data["session_id"], response.data["poll_token"]
 
     def test_create_scan_login_session(self):
         response = self.client.post(
@@ -181,6 +181,7 @@ class ScanLoginTests(APITestCase):
         assert response.data["status"] == "pending"
         assert "session_id" in response.data
         assert "expires_at" in response.data
+        assert response.data["poll_token"]
 
     def test_create_scan_login_session_reject_non_wechat_provider(self):
         response = self.client.post(
@@ -190,7 +191,7 @@ class ScanLoginTests(APITestCase):
         assert "provider" in response.data
 
     def test_confirm_scan_login_reject_invalid_credentials(self):
-        session_id = self._create_scan_session()
+        session_id, _ = self._create_scan_session()
         response = self.client.post(
             "/api/auth/scan-login/confirm/",
             {
@@ -205,7 +206,7 @@ class ScanLoginTests(APITestCase):
         assert response.data["detail"] == "Invalid username or password."
 
     def test_scan_login_success_flow(self):
-        session_id = self._create_scan_session()
+        session_id, poll_token = self._create_scan_session()
 
         confirm_response = self.client.post(
             "/api/auth/scan-login/confirm/",
@@ -220,7 +221,10 @@ class ScanLoginTests(APITestCase):
         assert confirm_response.status_code == status.HTTP_200_OK
         assert confirm_response.data["status"] == "confirmed"
 
-        status_response = self.client.get(f"/api/auth/scan-login/status/{session_id}/")
+        status_response = self.client.get(
+            f"/api/auth/scan-login/status/{session_id}/",
+            {"poll_token": poll_token},
+        )
         assert status_response.status_code == status.HTTP_200_OK
         assert status_response.data["status"] == "confirmed"
         assert status_response.data["login_ticket"] is not None
@@ -241,8 +245,33 @@ class ScanLoginTests(APITestCase):
         session = self.client.session
         assert session.get("_auth_user_id") == str(self.user.id)
 
+    def test_scan_login_status_hides_ticket_without_poll_token(self):
+        session_id, _ = self._create_scan_session()
+        self.client.post(
+            "/api/auth/scan-login/confirm/",
+            {
+                "session_id": session_id,
+                "provider": "wechat",
+                "username": "scanner",
+                "password": self.scanner_credential,
+            },
+            format="json",
+        )
+
+        no_token = self.client.get(f"/api/auth/scan-login/status/{session_id}/")
+        assert no_token.status_code == status.HTTP_200_OK
+        assert no_token.data["status"] == "confirmed"
+        assert no_token.data["login_ticket"] is None
+
+        wrong_token = self.client.get(
+            f"/api/auth/scan-login/status/{session_id}/",
+            {"poll_token": "not-the-real-token"},
+        )
+        assert wrong_token.status_code == status.HTTP_200_OK
+        assert wrong_token.data["login_ticket"] is None
+
     def test_scan_login_reject_invalid_ticket(self):
-        session_id = self._create_scan_session()
+        session_id, _ = self._create_scan_session()
         self.client.post(
             "/api/auth/scan-login/confirm/",
             {
@@ -267,7 +296,7 @@ class ScanLoginTests(APITestCase):
         assert response.data["detail"] == "Invalid login ticket."
 
     def test_confirm_scan_login_reject_non_wechat_provider(self):
-        session_id = self._create_scan_session()
+        session_id, _ = self._create_scan_session()
         response = self.client.post(
             "/api/auth/scan-login/confirm/",
             {
@@ -282,7 +311,7 @@ class ScanLoginTests(APITestCase):
         assert "provider" in response.data
 
     def test_scan_login_expired_session(self):
-        session_id = self._create_scan_session()
+        session_id, _ = self._create_scan_session()
         key = _session_cache_key(session_id)
         payload = cache.get(key)
         payload["expires_at"] = timezone.now() - timedelta(seconds=1)
@@ -367,13 +396,39 @@ class UserProfileTests(APITestCase):
 
     def test_get_profile_success(self):
         response = self.client.post(
-            "/api/auth/profile/", {"username": self.user.username}, format="json"
+            "/api/auth/profile/",
+            {"username": self.user.username, "current_password": self.profile_credential},
+            format="json",
         )
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["user"]["username"] == self.user.username
         assert response.data["user"]["stats"]["order_count"] == 2
         assert response.data["user"]["stats"]["paid_order_count"] == 1
+
+    def test_get_profile_reject_missing_password(self):
+        response = self.client.post(
+            "/api/auth/profile/", {"username": self.user.username}, format="json"
+        )
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+        assert response.data["detail"] == "Authentication required."
+
+    def test_get_profile_reject_wrong_password(self):
+        response = self.client.post(
+            "/api/auth/profile/",
+            {"username": self.user.username, "current_password": "wrong-password"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["current_password"][0] == "Current password is incorrect."
+
+    def test_get_profile_success_for_logged_in_owner(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            "/api/auth/profile/", {"username": self.user.username}, format="json"
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["user"]["username"] == self.user.username
 
     def test_get_profile_not_found(self):
         response = self.client.post(
@@ -439,6 +494,28 @@ class UserProfileTests(APITestCase):
             == "Email is already registered by another account."
         )
 
+    def test_update_profile_reject_blank_email(self):
+        response = self.client.post(
+            "/api/auth/profile/update/",
+            {
+                "username": self.user.username,
+                "current_password": self.profile_credential,
+                "email": "   ",
+            },
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["email"][0] == "This field is required."
+
+    def test_update_profile_reject_missing_password(self):
+        response = self.client.post(
+            "/api/auth/profile/update/",
+            {"username": self.user.username, "first_name": "Updated"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["current_password"][0] == "This field is required."
+
 
 class ShippingAddressTests(APITestCase):
     def setUp(self):
@@ -459,13 +536,25 @@ class ShippingAddressTests(APITestCase):
             is_default=True,
         )
 
-        response = self.client.get(
-            "/api/auth/addresses/", {"username": self.user.username}
+        response = self.client.post(
+            "/api/auth/addresses/list/",
+            {"username": self.user.username, "current_password": self.password},
+            format="json",
         )
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response.data["addresses"]) == 1
         assert response.data["addresses"][0]["recipient_name"] == "Alice"
+
+    def test_list_addresses_reject_missing_password(self):
+        response = self.client.post(
+            "/api/auth/addresses/list/",
+            {"username": self.user.username},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.data["current_password"][0] == "This field is required."
 
     def test_create_address_auto_default_when_first_address(self):
         response = self.client.post(

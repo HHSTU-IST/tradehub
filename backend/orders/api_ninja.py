@@ -1,3 +1,15 @@
+"""Order API.
+
+Ownership model (stopgap): orders are keyed only by email, so unauthenticated
+readers must echo the order email back as an "ownership proof" (see
+_order_access_error, which returns a uniform 404 so order ids stay
+non-enumerable). This is deliberately NOT a real security boundary -- anyone
+who knows an email plus an order id can read that order. The durable fix is an
+Order.user foreign key with authenticated, per-user scoping (roadmap step 3).
+Until then treat these endpoints as bearer-email protected, not access
+controlled.
+"""
+
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -6,6 +18,8 @@ from uuid import uuid4
 from cart.cart import Cart
 from common.ninja_helpers import parse_decimal, parse_json_body
 from django.core.cache import cache
+from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -147,6 +161,34 @@ def _require_admin(request):
         return 401, {"detail": "Authentication required."}
     if not request.user.is_staff:
         return 403, {"detail": "Admin access required."}
+    return None
+
+
+def _is_admin(request):
+    user = getattr(request, "user", None)
+    return bool(user is not None and user.is_authenticated and user.is_staff)
+
+
+def _email_proof(request, payload=None):
+    source = payload if payload is not None else request.GET
+    return str(source.get("email", "") or "").strip()
+
+
+def _order_access_error(request, order, email_proof):
+    """Gate order-scoped resources.
+
+    Admin sessions have full access. Everyone else must echo back the order
+    email as an ownership proof. This is a stopgap until Order gains a real
+    user FK. To keep order ids non-enumerable every rejected non-admin case
+    (missing proof or mismatched proof) returns the same 404 body the default
+    Http404 handler emits -- "Not Found" -- so a present-but-unproven id is
+    byte-identical to a nonexistent id (callers already 404 on a missing id
+    before reaching this guard).
+    """
+    if _is_admin(request):
+        return None
+    if not email_proof or order.email.lower() != email_proof.lower():
+        return 404, {"detail": "Not Found"}
     return None
 
 
@@ -418,8 +460,7 @@ def coupon_validate(request):
         return 400, {"valid": False, "detail": error_message}
 
     final_amount = amount - discount_amount
-    if final_amount < Decimal("0.00"):
-        final_amount = Decimal("0.00")
+    final_amount = max(final_amount, Decimal("0.00"))
     return {
         "valid": True,
         "coupon": _coupon_to_dict(coupon),
@@ -431,8 +472,6 @@ def coupon_validate(request):
 @router.post("/create/", response=API_RESPONSES)
 def order_create(request):
     cart = Cart(request)
-    if len(cart) == 0:
-        return 400, {"detail": "Cart is empty."}
 
     payload = parse_json_body(request)
     if payload is None:
@@ -450,6 +489,20 @@ def order_create(request):
     if errors:
         return 400, errors
 
+    # materializing the cart purges entries whose product was deleted,
+    # so totals and item rows are built from live data only
+    cart_items = list(cart)
+    if not cart_items:
+        return 400, {"detail": "Cart is empty."}
+
+    unavailable = [
+        str(item["product"].name) for item in cart_items if not item["product"].available
+    ]
+    if unavailable:
+        return 400, {
+            "detail": f"Products are no longer available: {', '.join(unavailable)}.",
+        }
+
     coupon_code = str(payload.get("coupon_code", "")).strip()
     order_total = cart.get_total_price()
     coupon = None
@@ -459,27 +512,50 @@ def order_create(request):
         if coupon is None:
             return 400, {"detail": error_message}
 
-    order = Order.objects.create(
-        **cleaned,
-        coupon=coupon,
-        coupon_code=coupon.code if coupon else "",
-        discount_amount=discount_amount,
-    )
-    if coupon:
-        coupon.used_count += 1
-        coupon.save(update_fields=["used_count", "updated"])
-    OrderStatusHistory.objects.create(order=order, status=order.status, note="Order created")
+    with transaction.atomic():
+        reserved_coupon = None
+        if coupon is not None:
+            if coupon.usage_limit is not None:
+                # Atomic compare-and-increment. We avoid SELECT ... FOR UPDATE
+                # because backends such as SQLite (the default) silently ignore
+                # it (features.has_select_for_update is False), letting two
+                # concurrent orders oversell the coupon. A single conditional
+                # UPDATE enforces used_count < usage_limit at write time on
+                # every backend; zero affected rows means it was already spent.
+                reserved = (
+                    Coupon.objects.filter(
+                        id=coupon.id, used_count__lt=F("usage_limit")
+                    ).update(used_count=F("used_count") + 1, updated=timezone.now())
+                )
+                if reserved == 0:
+                    return 400, {"detail": "Coupon usage limit has been reached."}
+            else:
+                Coupon.objects.filter(id=coupon.id).update(
+                    used_count=F("used_count") + 1, updated=timezone.now()
+                )
+            reserved_coupon = coupon
 
-    order_items = [
-        OrderItem(
-            order=order,
-            product=item["product"],
-            price=item["price"],
-            quantity=item["quantity"],
+        order = Order.objects.create(
+            **cleaned,
+            coupon=reserved_coupon,
+            coupon_code=reserved_coupon.code if reserved_coupon else "",
+            discount_amount=discount_amount,
         )
-        for item in cart
-    ]
-    OrderItem.objects.bulk_create(order_items)
+        OrderStatusHistory.objects.create(
+            order=order, status=order.status, note="Order created"
+        )
+
+        order_items = [
+            OrderItem(
+                order=order,
+                product=item["product"],
+                price=item["price"],
+                quantity=item["quantity"],
+            )
+            for item in cart_items
+        ]
+        OrderItem.objects.bulk_create(order_items)
+
     cart.clear()
     order = get_object_or_404(ORDER_DETAIL_QUERYSET, id=order.id)
     return 201, _order_to_dict(order)
@@ -488,20 +564,32 @@ def order_create(request):
 @router.get("/", response=API_RESPONSES)
 def order_list(request):
     queryset = ORDER_DETAIL_QUERYSET.all()
-    email = request.GET.get("email")
-    if email:
-        queryset = queryset.filter(email__iexact=email)
+    email = request.GET.get("email", "").strip()
+    if _is_admin(request):
+        if email:
+            queryset = queryset.filter(email__iexact=email)
+        return [_order_to_dict(order) for order in queryset]
+    if not email:
+        return 400, {"email": ["This field is required unless you are an admin."]}
+    queryset = queryset.filter(email__iexact=email)
     return [_order_to_dict(order) for order in queryset]
 
 
 @router.get("/{order_id}/tracking/", response=API_RESPONSES)
 def order_tracking(request, order_id: int):
     order = get_object_or_404(ORDER_DETAIL_QUERYSET, id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request))
+    if access_error:
+        return access_error
     return _order_to_dict(order)
 
 
 @router.post("/{order_id}/status/", response=API_RESPONSES)
 def order_update_status(request, order_id: int):
+    auth_error = _require_admin(request)
+    if auth_error:
+        return auth_error
+
     payload = parse_json_body(request)
     if payload is None:
         return 400, {"detail": "Invalid JSON body."}
@@ -548,12 +636,24 @@ def order_update_status(request, order_id: int):
 @router.get("/{order_id}/returns/", response=API_RESPONSES)
 def order_returns_list(request, order_id: int):
     order = get_object_or_404(ORDER_DETAIL_QUERYSET, id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request))
+    if access_error:
+        return access_error
     return [_return_request_to_dict(item) for item in order.return_requests.all()]
 
 
 @router.post("/{order_id}/returns/", response=API_RESPONSES)
 def order_returns_create(request, order_id: int):
     order = get_object_or_404(ORDER_DETAIL_QUERYSET, id=order_id)
+
+    payload = parse_json_body(request)
+    if payload is None:
+        return 400, {"detail": "Invalid JSON body."}
+
+    access_error = _order_access_error(request, order, _email_proof(request, payload))
+    if access_error:
+        return access_error
+
     if order.status != Order.STATUS_DELIVERED:
         return 400, {"detail": "Returns can only be requested for delivered orders."}
 
@@ -562,10 +662,6 @@ def order_returns_create(request, order_id: int):
     ).exists()
     if has_active_return:
         return 400, {"detail": "There is already an active return request for this order."}
-
-    payload = parse_json_body(request)
-    if payload is None:
-        return 400, {"detail": "Invalid JSON body."}
 
     reason = str(payload.get("reason", "")).strip()
     details = str(payload.get("details", "")).strip()
@@ -590,8 +686,13 @@ def order_returns_create(request, order_id: int):
 @router.get("/returns/", response=API_RESPONSES)
 def return_list(request):
     queryset = RETURN_DETAIL_QUERYSET.all()
-    email = request.GET.get("email")
-    if email:
+    email = request.GET.get("email", "").strip()
+    if _is_admin(request):
+        if email:
+            queryset = queryset.filter(order__email__iexact=email)
+    else:
+        if not email:
+            return 400, {"email": ["This field is required unless you are an admin."]}
         queryset = queryset.filter(order__email__iexact=email)
     order_id = request.GET.get("order_id")
     if order_id:
@@ -602,17 +703,27 @@ def return_list(request):
 @router.get("/returns/{return_id}/", response=API_RESPONSES)
 def return_detail(request, return_id: int):
     item = get_object_or_404(RETURN_DETAIL_QUERYSET, id=return_id)
+    access_error = _order_access_error(request, item.order, _email_proof(request))
+    if access_error:
+        return access_error
     return _return_request_to_dict(item)
 
 
 @router.get("/{order_id}/", response=API_RESPONSES)
 def order_detail(request, order_id: int):
     order = get_object_or_404(ORDER_DETAIL_QUERYSET, id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request))
+    if access_error:
+        return access_error
     return _order_to_dict(order)
 
 
 @router.post("/returns/{return_id}/status/", response=API_RESPONSES)
 def return_update_status(request, return_id: int):
+    auth_error = _require_admin(request)
+    if auth_error:
+        return auth_error
+
     payload = parse_json_body(request)
     if payload is None:
         return 400, {"detail": "Invalid JSON body."}
@@ -658,7 +769,15 @@ def return_update_status(request, return_id: int):
 
 @router.post("/{order_id}/wechat-pay/create/", response=API_RESPONSES)
 def wechat_pay_create(request, order_id: int):
+    payload = parse_json_body(request)
+    if payload is None:
+        payload = {}
+
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request, payload))
+    if access_error:
+        return access_error
+
     if order.paid:
         return 400, {"detail": "Order is already paid."}
     if order.status != Order.STATUS_PENDING:
@@ -688,6 +807,9 @@ def wechat_pay_create(request, order_id: int):
 @router.get("/{order_id}/wechat-pay/status/", response=API_RESPONSES)
 def wechat_pay_status(request, order_id: int):
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request))
+    if access_error:
+        return access_error
     payment_session = cache.get(_wechat_pay_cache_key(order_id))
     if payment_session:
         return _serialize_wechat_payment(order, payment_session)
@@ -728,6 +850,10 @@ def wechat_pay_confirm(request, order_id: int):
         return 400, {"out_trade_no": ["This field is required."]}
 
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request, payload))
+    if access_error:
+        return access_error
+
     cache_key = _wechat_pay_cache_key(order_id)
     payment_session = cache.get(cache_key)
     if not payment_session:
@@ -771,6 +897,10 @@ def refund_create(request, order_id: int):
         return 400, {"reason": ["This field is required."]}
 
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request, payload))
+    if access_error:
+        return access_error
+
     if not order.paid:
         return 400, {"detail": "Only paid orders can request a refund."}
 
@@ -810,6 +940,9 @@ def refund_create(request, order_id: int):
 @router.get("/{order_id}/refund/status/", response=API_RESPONSES)
 def refund_status(request, order_id: int):
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request))
+    if access_error:
+        return access_error
     refund_session = cache.get(_refund_cache_key(order_id))
     if refund_session:
         return _serialize_refund(order, refund_session)
@@ -843,6 +976,10 @@ def refund_confirm(request, order_id: int):
         return 400, {"out_refund_no": ["This field is required."]}
 
     order = get_object_or_404(Order.objects.all(), id=order_id)
+    access_error = _order_access_error(request, order, _email_proof(request, payload))
+    if access_error:
+        return access_error
+
     cache_key = _refund_cache_key(order_id)
     refund_session = cache.get(cache_key)
     if not refund_session:

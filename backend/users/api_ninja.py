@@ -45,6 +45,7 @@ def _load_scan_session(session_id):
         return None
     # Keep backward compatibility for historical cache payloads.
     payload.setdefault("provider", WECHAT_SCAN_PROVIDER)
+    payload.setdefault("poll_token", None)
     expires_at = payload["expires_at"]
     if timezone.now() >= expires_at and payload["status"] in {"pending", "confirmed"}:
         payload["status"] = "expired"
@@ -190,7 +191,7 @@ def register_user(request):
     else:
         try:
             validate_password(password)
-        except Exception as exc:  # pragma: no cover
+        except Exception as exc:  # pragma: no cover  # noqa: BLE001
             errors["password"] = [str(message) for message in exc.messages]
 
     if errors:
@@ -265,6 +266,7 @@ def create_scan_login_session(request):
 
     session_id = str(uuid.uuid4())
     expires_at = timezone.now() + timedelta(seconds=SCAN_LOGIN_TTL_SECONDS)
+    poll_token = secrets.token_urlsafe(24)
     payload = {
         "provider": provider,
         "status": "pending",
@@ -274,6 +276,7 @@ def create_scan_login_session(request):
         "user_id": None,
         "username": None,
         "login_ticket": None,
+        "poll_token": poll_token,
     }
     _save_scan_session(session_id, payload)
     return 201, {
@@ -282,6 +285,7 @@ def create_scan_login_session(request):
         "status": payload["status"],
         "expires_at": _serialize_dt(expires_at),
         "expires_in": _remaining_seconds(expires_at),
+        "poll_token": poll_token,
     }
 
 
@@ -290,6 +294,14 @@ def scan_login_status(request, session_id: str):
     payload = _load_scan_session(session_id)
     if not payload:
         return 404, {"detail": "Scan login session not found."}
+
+    # the ticket is only released to the desktop poller that created the
+    # session and holds its poll_token; the mobile page just reads status
+    poll_token = str(request.GET.get("poll_token", "") or "")
+    expected_token = payload.get("poll_token") or ""
+    can_reveal_ticket = bool(poll_token) and bool(expected_token) and secrets.compare_digest(
+        poll_token, expected_token
+    )
 
     return {
         "session_id": str(session_id),
@@ -301,7 +313,7 @@ def scan_login_status(request, session_id: str):
         "consumed_at": _serialize_dt(payload["consumed_at"]),
         "username": payload["username"],
         "login_ticket": payload["login_ticket"]
-        if payload["status"] == "confirmed"
+        if can_reveal_ticket and payload["status"] == "confirmed"
         else None,
     }
 
@@ -401,6 +413,22 @@ def profile_detail(request):
         user = User.objects.get(username__iexact=username)
     except User.DoesNotExist:
         return 404, {"detail": "User not found."}
+
+    requester = getattr(request, "user", None)
+    if (
+        requester is not None
+        and requester.is_authenticated
+        and (requester.id == user.id or requester.is_staff)
+    ):
+        return {"user": _build_user_profile_response(user)}
+
+    current_password = str(payload.get("current_password", ""))
+    if not current_password:
+        return 401, {"detail": "Authentication required."}
+    _, auth_error = _authenticate_user(username, current_password)
+    if auth_error:
+        return 400, auth_error
+
     return {"user": _build_user_profile_response(user)}
 
 
@@ -424,6 +452,8 @@ def profile_update(request):
     next_email = payload.get("email")
     if next_email is not None:
         next_email = str(next_email).strip()
+        if not next_email:
+            return 400, {"email": ["This field is required."]}
         if (
             next_email
             and User.objects.filter(email__iexact=next_email)
@@ -445,16 +475,22 @@ def profile_update(request):
     }
 
 
-@router.get("/addresses/", response=API_RESPONSES)
+@router.post("/addresses/list/", response=API_RESPONSES)
 def shipping_address_list(request):
-    username = str(request.GET.get("username", "")).strip()
+    payload = parse_json_body(request)
+    if payload is None:
+        return 400, {"detail": "Invalid JSON body."}
+
+    username = str(payload.get("username", "")).strip()
+    current_password = str(payload.get("current_password", ""))
     if not username:
         return 400, {"username": ["This field is required."]}
+    if not current_password:
+        return 400, {"current_password": ["This field is required."]}
 
-    try:
-        user = User.objects.get(username__iexact=username)
-    except User.DoesNotExist:
-        return 404, {"detail": "User not found."}
+    user, auth_error = _authenticate_user(username, current_password)
+    if auth_error:
+        return 400, auth_error
 
     queryset = ShippingAddress.objects.filter(user=user)
     return {"addresses": [_serialize_address(item) for item in queryset]}
