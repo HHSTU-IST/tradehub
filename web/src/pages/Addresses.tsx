@@ -197,12 +197,10 @@ function Addresses() {
             const parsed = JSON.parse(storedUser)
             if (parsed?.username) {
                 setUsername(parsed.username)
-                void loadAddresses()
             }
         } catch {
             localStorage.removeItem('tradehub_user')
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

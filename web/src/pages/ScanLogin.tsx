@@ -170,12 +170,10 @@ function ScanLogin() {
         }
         started.current = true
         void startNewSession()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
         return () => stopPolling()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

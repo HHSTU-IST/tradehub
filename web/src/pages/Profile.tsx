@@ -159,12 +159,10 @@ function Profile() {
             const parsed = JSON.parse(storedUser)
             if (parsed?.username) {
                 setQueryUsername(parsed.username)
-                void loadProfile(parsed.username)
             }
         } catch {
             localStorage.removeItem('tradehub_user')
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

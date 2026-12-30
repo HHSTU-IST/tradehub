@@ -98,7 +98,6 @@ function AdminLogin() {
             }
         }
         void loadAdminStatus()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

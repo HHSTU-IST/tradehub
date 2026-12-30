@@ -343,7 +343,6 @@ export default function Home() {
             fetchNewArrivals(),
             loadFavorites(),
         ])
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

@@ -210,7 +210,6 @@ function Cart() {
 
     useEffect(() => {
         void loadCart()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

@@ -29,19 +29,21 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		c.JSON(r.Status, r.Body)
 	}
 
-	// Shared limiter for the credential endpoints (one bucket set per IP
-	// across all of them, so splitting attempts across routes buys nothing).
-	// Every route that verifies a password must carry it: the KDF makes each
-	// attempt CPU-expensive and a free credential guess.
-	guard := middleware.Throttle(10, time.Minute)
+	// Credential-issuing routes share one tight bucket per IP, so splitting
+	// guesses across them buys nothing. Password-revalidating data routes get
+	// a separate, looser bucket: the UI reloads the address list after every
+	// mutation, so a tight shared limit would lock legitimate users out of
+	// their own data (and of login) mid-workflow. Both still cap the KDF cost.
+	credGuard := middleware.Throttle(10, time.Minute)
+	dataGuard := middleware.Throttle(30, time.Minute)
 
-	a.POST("/register/", guard, func(c *gin.Context) {
+	a.POST("/register/", credGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Register(p))
 		}
 	})
-	a.POST("/login/", guard, func(c *gin.Context) {
+	a.POST("/login/", credGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Login(p))
@@ -60,20 +62,20 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		finish(c, r)
 	})
 
-	a.POST("/profile/", guard, func(c *gin.Context) {
+	a.POST("/profile/", dataGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Profile(c, p))
 		}
 	})
-	a.POST("/profile/update/", guard, func(c *gin.Context) {
+	a.POST("/profile/update/", dataGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.ProfileUpdate(c, p))
 		}
 	})
 
-	a.POST("/admin/login/", guard, func(c *gin.Context) {
+	a.POST("/admin/login/", credGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AdminLogin(c, p))
@@ -95,7 +97,7 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 	a.GET("/scan-login/status/:session_id/", func(c *gin.Context) {
 		finish(c, svc.ScanStatus(c.Param("session_id"), c.Query("poll_token")))
 	})
-	a.POST("/scan-login/confirm/", guard, func(c *gin.Context) {
+	a.POST("/scan-login/confirm/", credGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.ScanConfirm(p))
@@ -108,19 +110,19 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		}
 	})
 
-	a.POST("/addresses/", guard, func(c *gin.Context) {
+	a.POST("/addresses/", dataGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AddressCreate(c, p))
 		}
 	})
-	a.POST("/addresses/list/", guard, func(c *gin.Context) {
+	a.POST("/addresses/list/", dataGuard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AddressList(c, p))
 		}
 	})
-	addrHandlers(a, svc, body, finish, guard)
+	addrHandlers(a, svc, body, finish, dataGuard)
 }
 
 func addrHandlers(a gin.IRoutes, svc *service.Users, body func(*gin.Context) (map[string]any, bool), finish func(*gin.Context, service.Result), guard gin.HandlerFunc) {

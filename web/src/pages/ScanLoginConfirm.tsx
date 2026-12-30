@@ -73,7 +73,6 @@ function ScanLoginConfirm() {
 
     useEffect(() => {
         void loadStatus()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (

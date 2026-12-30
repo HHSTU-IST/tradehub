@@ -199,7 +199,6 @@ export default function ProductDetail() {
 
     useEffect(() => {
         void Promise.all([loadFavorites(), reloadDetailAndComments()])
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     // Mirrors the Vue `watch(() => route.params.id, ...)`: reload only when the id changes.
@@ -210,7 +209,6 @@ export default function ProductDetail() {
         }
         lastWatchedIdRef.current = routeId
         void reloadDetailAndComments()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [routeId])
 
     return (

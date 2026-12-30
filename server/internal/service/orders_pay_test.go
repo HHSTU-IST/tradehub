@@ -22,6 +22,10 @@ func TestWechatPayConfirmRollsBackAndCacheFollowsDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
+	// The named shared-cache DB survives across runs in one process, so wipe
+	// any prior state first: -count=2 must start from a fresh pending order.
+	db.Exec(`DROP TABLE IF EXISTS orders_order`)
+	db.Exec(`DROP TABLE IF EXISTS orders_orderstatushistory`)
 	db.Exec(`CREATE TABLE orders_order (id INTEGER PRIMARY KEY, first_name TEXT,
 last_name TEXT, email TEXT, address TEXT, postal_code TEXT, city TEXT,
 coupon_code TEXT, discount_amount REAL, status TEXT, status_note TEXT,

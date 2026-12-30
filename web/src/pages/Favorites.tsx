@@ -42,7 +42,6 @@ function Favorites() {
 
     useEffect(() => {
         void loadFavorites()
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     return (
