@@ -10,19 +10,18 @@ import (
 
 func Open(cfg *config.Config) (*gorm.DB, error) {
 	if cfg.DBEngine != "sqlite" {
-		return nil, fmt.Errorf("DB_ENGINE=%q not yet supported by the Go server; sqlite only until Phase 5", cfg.DBEngine)
+		return nil, fmt.Errorf("DB_ENGINE=%q not supported by the Go server; sqlite only", cfg.DBEngine)
 	}
-	db, err := gorm.Open(sqlite.Open(cfg.SQLitePath), &gorm.Config{})
+	// WAL lets readers run while a session/order writer holds the write lock;
+	// busy_timeout rides out short lock contention instead of failing.
+	// busy_timeout is per-connection, so it must ride the DSN as a _pragma
+	// param: a one-off Exec after open only reaches the connection it ran on,
+	// not later pooled connections. journal_mode persists in the file, but is
+	// set here too so a fresh DB gets WAL on first open.
+	dsn := cfg.SQLitePath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %s: %w", cfg.SQLitePath, err)
-	}
-	// WAL lets readers run while the session/order writers hold the write
-	// lock; busy_timeout rides out short lock contention instead of failing.
-	if err := db.Exec("PRAGMA journal_mode = WAL").Error; err != nil {
-		return nil, fmt.Errorf("enable WAL: %w", err)
-	}
-	if err := db.Exec("PRAGMA busy_timeout = 5000").Error; err != nil {
-		return nil, fmt.Errorf("set busy_timeout: %w", err)
 	}
 	return db, nil
 }

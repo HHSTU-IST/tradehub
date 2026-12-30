@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/HHSTU-IST/tradehub/server/internal/auth"
+	"github.com/HHSTU-IST/tradehub/server/internal/middleware"
 	"github.com/HHSTU-IST/tradehub/server/internal/service"
 	"github.com/gin-gonic/gin"
 )
@@ -28,13 +29,19 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		c.JSON(r.Status, r.Body)
 	}
 
-	a.POST("/register/", func(c *gin.Context) {
+	// Shared limiter for the credential endpoints (one bucket set per IP
+	// across all of them, so splitting attempts across routes buys nothing).
+	// Every route that verifies a password must carry it: the KDF makes each
+	// attempt CPU-expensive and a free credential guess.
+	guard := middleware.Throttle(10, time.Minute)
+
+	a.POST("/register/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Register(p))
 		}
 	})
-	a.POST("/login/", func(c *gin.Context) {
+	a.POST("/login/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Login(p))
@@ -53,20 +60,20 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		finish(c, r)
 	})
 
-	a.POST("/profile/", func(c *gin.Context) {
+	a.POST("/profile/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.Profile(c, p))
 		}
 	})
-	a.POST("/profile/update/", func(c *gin.Context) {
+	a.POST("/profile/update/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.ProfileUpdate(c, p))
 		}
 	})
 
-	a.POST("/admin/login/", func(c *gin.Context) {
+	a.POST("/admin/login/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AdminLogin(c, p))
@@ -88,7 +95,7 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 	a.GET("/scan-login/status/:session_id/", func(c *gin.Context) {
 		finish(c, svc.ScanStatus(c.Param("session_id"), c.Query("poll_token")))
 	})
-	a.POST("/scan-login/confirm/", func(c *gin.Context) {
+	a.POST("/scan-login/confirm/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.ScanConfirm(p))
@@ -101,22 +108,22 @@ func RegisterUsers(api *gin.RouterGroup, svc *service.Users, jwt *auth.Manager, 
 		}
 	})
 
-	a.POST("/addresses/", func(c *gin.Context) {
+	a.POST("/addresses/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AddressCreate(c, p))
 		}
 	})
-	a.POST("/addresses/list/", func(c *gin.Context) {
+	a.POST("/addresses/list/", guard, func(c *gin.Context) {
 		p, ok := body(c)
 		if ok {
 			finish(c, svc.AddressList(c, p))
 		}
 	})
-	addrHandlers(a, svc, body, finish)
+	addrHandlers(a, svc, body, finish, guard)
 }
 
-func addrHandlers(a gin.IRoutes, svc *service.Users, body func(*gin.Context) (map[string]any, bool), finish func(*gin.Context, service.Result)) {
+func addrHandlers(a gin.IRoutes, svc *service.Users, body func(*gin.Context) (map[string]any, bool), finish func(*gin.Context, service.Result), guard gin.HandlerFunc) {
 	wrap := func(fn func(*gin.Context, int64, map[string]any) service.Result) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			id, err := strconv.ParseInt(c.Param("address_id"), 10, 64)
@@ -130,9 +137,9 @@ func addrHandlers(a gin.IRoutes, svc *service.Users, body func(*gin.Context) (ma
 			}
 		}
 	}
-	a.POST("/addresses/:address_id/update/", wrap(svc.AddressUpdate))
-	a.POST("/addresses/:address_id/delete/", wrap(svc.AddressDelete))
-	a.POST("/addresses/:address_id/default/", wrap(svc.AddressSetDefault))
+	a.POST("/addresses/:address_id/update/", guard, wrap(svc.AddressUpdate))
+	a.POST("/addresses/:address_id/delete/", guard, wrap(svc.AddressDelete))
+	a.POST("/addresses/:address_id/default/", guard, wrap(svc.AddressSetDefault))
 }
 
 func refreshTokenFromRequest(c *gin.Context) string {

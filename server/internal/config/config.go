@@ -8,10 +8,8 @@ import (
 
 type Config struct {
 	Addr                string
-	DBEngine            string // "sqlite" | "postgres"
+	DBEngine            string // "sqlite" only; anything else is rejected at open
 	SQLitePath          string
-	PostgresDSN         string
-	RedisURL            string
 	MediaRoot           string
 	JWTSecret           string
 	JWTAccessTTL        time.Duration
@@ -19,6 +17,7 @@ type Config struct {
 	CommonPasswordsPath string
 	CookieSecure        bool
 	CORSAllowedOrigin   string
+	TrustedProxies      []string
 }
 
 func Load() *Config {
@@ -26,8 +25,6 @@ func Load() *Config {
 		Addr:                ":" + env("PORT", "8080"),
 		DBEngine:            strings.ToLower(env("DB_ENGINE", "sqlite")),
 		SQLitePath:          env("SQLITE_PATH", "../data/db.sqlite3"),
-		PostgresDSN:         os.Getenv("POSTGRES_DSN"),
-		RedisURL:            os.Getenv("REDIS_URL"),
 		MediaRoot:           env("MEDIA_ROOT", "../data/media"),
 		JWTSecret:           env("JWT_SECRET", "dev-insecure-secret"),
 		JWTAccessTTL:        envDuration("JWT_ACCESS_TTL", 15*time.Minute),
@@ -36,7 +33,19 @@ func Load() *Config {
 		CookieSecure:        env("COOKIE_SECURE", "0") == "1",
 
 		CORSAllowedOrigin: env("CORS_ALLOWED_ORIGIN", "http://localhost:5174"),
+		TrustedProxies:    splitList(os.Getenv("TRUSTED_PROXIES")),
 	}
+}
+
+// splitList parses a comma-separated list, trimming blanks.
+func splitList(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {

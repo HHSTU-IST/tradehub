@@ -21,7 +21,7 @@ func isoTime(raw string) string {
 	return s
 }
 
-// round2 mirrors Python round(x, 2) (half-to-even).
+// round2 rounds to 2 decimals with ties-to-even.
 func round2(v float64) float64 {
 	return math.RoundToEven(v*100) / 100
 }

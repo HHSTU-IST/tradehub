@@ -11,13 +11,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// Session-backed cart and favorites, mirroring cart.cart.Cart and
-// favorites.favorites.Favorites. Both __init__ methods write through
-// SessionBase.__setitem__, which marks the session modified: even a plain
-// GET creates the session row and cookie on a fresh browser.
+// Session-backed cart and favorites. Reads of both keys write through when
+// the key is absent, which marks the session modified: even a plain GET
+// creates the session row and cookie on a fresh browser.
 const (
-	cartID      = "cart"      // settings.CART_SESSION_ID
-	favoritesID = "favorites" // settings.FAVORITES_SESSION_ID
+	cartID      = "cart"
+	favoritesID = "favorites"
 	notFoundMsg = "Product not found."
 )
 
@@ -60,8 +59,8 @@ func (s *Cart) findProduct(id int64, availableOnly bool) (*sessionProduct, error
 	return &p, nil
 }
 
-// getCart mirrors Cart.__init__ + add's session writes: a missing or falsy
-// entry is replaced by a fresh empty object and written back (modified=True).
+// getCart reads the cart key: a missing or falsy entry is replaced by a
+// fresh empty object and written back (marking the session modified).
 func getCart(st *session.Store) *session.Object {
 	if v, ok := st.Data.Get(cartID); ok {
 		if obj, ok := v.(*session.Object); ok && obj.Len() > 0 {
@@ -73,8 +72,8 @@ func getCart(st *session.Store) *session.Object {
 	return obj
 }
 
-// storedPrice renders str(Decimal(price)) the way Python stores it in the
-// session: integral DB reals come back as "N.0", otherwise shortest form.
+// storedPrice renders the decimal string as it is stored in the session:
+// integral DB reals come back as "N.0", otherwise shortest form.
 func storedPrice(product *sessionProduct) string {
 	s := fmt.Sprintf("%g", product.Price)
 	if !strings.ContainsAny(s, ".eE") {
@@ -130,7 +129,7 @@ func (s *Cart) Detail(st *session.Store, host string) Result {
 }
 
 // totalPrice mirrors Cart.get_total_price: sums all stored entries exactly as
-// Decimal arithmetic (big.Rat), including stale ones like Python does.
+// Decimal arithmetic (big.Rat), including stale stored prices.
 func (s *Cart) totalPrice(cart *session.Object) float64 {
 	sum := new(big.Rat)
 	for _, k := range cart.Keys() {
@@ -304,8 +303,8 @@ func (s *Cart) Clear(st *session.Store) Result {
 
 // ---- favorites endpoints ----
 
-// favoritesInit mirrors Favorites.__init__: only a missing key (None) writes
-// an empty list back; an existing empty list is left untouched.
+// favoritesInit reads the favorites key: only a missing key writes an empty
+// list back; an existing empty list is left untouched.
 func favoritesInit(st *session.Store) []string {
 	v, ok := st.Data.Get(favoritesID)
 	if !ok {

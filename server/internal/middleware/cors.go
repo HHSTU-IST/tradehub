@@ -6,8 +6,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// CORS allows credentialed requests from a single dev origin.
-// It stays in place until the JWT migration (Phase 2) removes cookie sessions.
+// CORS allows credentialed requests from a single dev origin. Cookie
+// sessions are a permanent part of the auth surface, so this middleware
+// stays alongside the JWT bearer flow.
 func CORS(allowedOrigin string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if origin := c.GetHeader("Origin"); origin != "" && origin == allowedOrigin {

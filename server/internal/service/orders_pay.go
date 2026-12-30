@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // payCache is the in-memory store used by the simulated WeChat pay/refund
@@ -232,12 +233,6 @@ func (s *Orders) WechatPayConfirm(a Actor, orderID int64, payload map[string]any
 		return Result{Status: 400, Body: gin.H{
 			"detail": "Invalid WeChat payment transaction number."}}
 	}
-	if sess.Status != "success" {
-		now := time.Now().UTC()
-		sess.Status = "success"
-		sess.PaidAt = &now
-		s.pay.set(key, sess, payTTL)
-	}
 
 	nextNote := "WeChat payment confirmed (" + outTradeNo + ")"
 	sets := []string{}
@@ -261,13 +256,28 @@ func (s *Orders) WechatPayConfirm(a Actor, orderID int64, payload map[string]any
 		sets = append(sets, "updated = ?")
 		args = append(args, dbNow())
 		args = append(args, orderID)
-		if res := s.db.Exec("UPDATE orders_order SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); res.Error != nil {
-			return serverError(res.Error)
+		note := o.StatusNote
+		status := o.Status
+		err := s.db.Transaction(func(tx *gorm.DB) error {
+			if res := tx.Exec("UPDATE orders_order SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); res.Error != nil {
+				return res.Error
+			}
+			res := tx.Exec(`INSERT INTO orders_orderstatushistory (order_id, status, note, created)
+VALUES (?,?,?,?)`, orderID, status, note, dbNow())
+			return res.Error
+		})
+		if err != nil {
+			return serverError(err)
 		}
-		if r := s.db.Exec(`INSERT INTO orders_orderstatushistory (order_id, status, note, created)
-VALUES (?,?,?,?)`, orderID, o.Status, o.StatusNote, dbNow()); r.Error != nil {
-			return serverError(r.Error)
-		}
+	}
+	// Mark the cache only after the durable write commits, so a failed
+	// transaction never leaves the status endpoint reporting a payment
+	// the order row does not have.
+	if sess.Status != "success" {
+		now := time.Now().UTC()
+		sess.Status = "success"
+		sess.PaidAt = &now
+		s.pay.set(key, sess, payTTL)
 	}
 	return Result{Status: 200, Body: serializeWechatPayment(o, sess)}
 }
@@ -380,20 +390,6 @@ func (s *Orders) RefundConfirm(a Actor, orderID int64, payload map[string]any) R
 	if sess.OutRefundNo != outRefundNo {
 		return Result{Status: 400, Body: gin.H{"detail": "Invalid refund transaction number."}}
 	}
-	if sess.Status != "success" {
-		now := time.Now().UTC()
-		sess.Status = "success"
-		sess.RefundedAt = &now
-		s.pay.set(key, sess, refundTTL)
-	}
-	payKey := payCachePrefix + itoa64(orderID)
-	if ps := s.pay.get(payKey); ps != nil {
-		ps.Status = "refunded"
-		now := time.Now().UTC()
-		ps.RefundedAt = &now
-		ps.OutRefundNo = outRefundNo
-		s.pay.set(payKey, ps, payTTL)
-	}
 
 	nextNote := "Refund completed (" + outRefundNo + ")"
 	sets := []string{}
@@ -412,13 +408,34 @@ func (s *Orders) RefundConfirm(a Actor, orderID int64, payload map[string]any) R
 		sets = append(sets, "updated = ?")
 		args = append(args, dbNow())
 		args = append(args, orderID)
-		if res := s.db.Exec("UPDATE orders_order SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); res.Error != nil {
-			return serverError(res.Error)
+		note := o.StatusNote
+		status := o.Status
+		err := s.db.Transaction(func(tx *gorm.DB) error {
+			if res := tx.Exec("UPDATE orders_order SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...); res.Error != nil {
+				return res.Error
+			}
+			res := tx.Exec(`INSERT INTO orders_orderstatushistory (order_id, status, note, created)
+VALUES (?,?,?,?)`, orderID, status, note, dbNow())
+			return res.Error
+		})
+		if err != nil {
+			return serverError(err)
 		}
-		if r := s.db.Exec(`INSERT INTO orders_orderstatushistory (order_id, status, note, created)
-VALUES (?,?,?,?)`, orderID, o.Status, o.StatusNote, dbNow()); r.Error != nil {
-			return serverError(r.Error)
-		}
+	}
+	// Cache follows the durable write, as in WechatPayConfirm.
+	if sess.Status != "success" {
+		now := time.Now().UTC()
+		sess.Status = "success"
+		sess.RefundedAt = &now
+		s.pay.set(key, sess, refundTTL)
+	}
+	payKey := payCachePrefix + itoa64(orderID)
+	if ps := s.pay.get(payKey); ps != nil {
+		ps.Status = "refunded"
+		now := time.Now().UTC()
+		ps.RefundedAt = &now
+		ps.OutRefundNo = outRefundNo
+		s.pay.set(payKey, ps, payTTL)
 	}
 	return Result{Status: 200, Body: s.serializeRefund(o, sess)}
 }

@@ -3,14 +3,16 @@ package handler
 import (
 	"encoding/json"
 	"io"
+	"net/http"
 
 	"github.com/HHSTU-IST/tradehub/server/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
-// parseJSONBody mirrors common.ninja_helpers.parse_json_body.
+// parseJSONBody decodes a JSON object body; an empty body reads as an empty
+// object. Size is capped because every POST route funnels through here.
 func parseJSONBody(c *gin.Context) (map[string]any, bool) {
-	body, err := io.ReadAll(c.Request.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
 	if err != nil || len(body) == 0 {
 		return map[string]any{}, err == nil
 	}

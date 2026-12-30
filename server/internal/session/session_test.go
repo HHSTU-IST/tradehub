@@ -14,7 +14,8 @@ import (
 
 func newTestManager(t *testing.T) *Manager {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	// Shared-cache URI so every pooled connection sees the same schema and rows.
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {

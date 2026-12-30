@@ -7,7 +7,7 @@
 ### 后端 (Backend)
 
 - **语言/框架**: Go 1.27 + gin
-- **ORM**: GORM（开发环境 SQLite；生产可切 Postgres）
+- **ORM**: GORM（仅支持 SQLite）
 - **认证**: JWT 双令牌（访问/刷新）+ 服务端会话（购物车/收藏/管理员态，
   存于 `app_session` 表，HttpOnly Cookie）
 - **代码位置**: `server/`，入口 `cmd/server`，按 shop / cart / favorites / orders / users
@@ -221,13 +221,14 @@ pnpm build                 # 类型检查 + 生产构建
 
 1. 构建二进制: `cd server && go build -o tradehub ./cmd/server`
 2. 设置环境变量（见下）
-3. 直接运行二进制，SQLite 无需额外服务；生产可配置 `POSTGRES_DSN` 切换 Postgres
+3. 直接运行二进制，SQLite 无需额外服务（Go 后端目前仅支持 SQLite，`DB_ENGINE` 设为其他值会拒绝启动）
 
 ### 前端
 
 1. 构建生产版本: `cd web && pnpm build`
 2. 部署 `web/dist/` 目录到静态文件服务器
-3. 配置反向代理：`/api` 与 `/media` 指向 Go 后端
+3. 配置反向代理：`/api` 与 `/media` 指向 Go 后端，并把 `TRUSTED_PROXIES` 设为代理地址，
+   否则限流会把所有用户视为同一 IP（详见下方环境变量）
 
 ## 🔒 环境变量
 
@@ -238,4 +239,5 @@ Go 后端读取以下环境变量（均有开发环境默认值）：
 - `MEDIA_ROOT`: 媒体文件根目录，默认 `../data/media`
 - `JWT_SECRET`: JWT 签名密钥；未设置时用开发占位值，`GIN_MODE=release` 下若仍用占位值会拒绝启动
 - `COOKIE_SECURE`: 置 `1` 时给会话 cookie 与刷新令牌 cookie 加 `Secure` 标志（HTTPS 部署务必开启）
-- `POSTGRES_DSN`: 可选；设置后使用 Postgres 替代 SQLite
+- `TRUSTED_PROXIES`: 逗号分隔的可信代理地址/CIDR（如 `127.0.0.1,10.0.0.0/8`）。默认空＝不信任任何代理、忽略 `X-Forwarded-For`；挂在反向代理后必须设置，否则所有客户端共享同一个限流桶
+- 口令类端点（注册/登录/管理员登录/扫码确认/个人资料/收货地址）按客户端 IP 限流 10 次/分钟，超限返回 429；JSON 请求体上限 1MB

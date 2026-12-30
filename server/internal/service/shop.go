@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -21,7 +22,7 @@ func NewShop(db *gorm.DB) *Shop { return &Shop{db: db} }
 type Result struct {
 	Status int
 	Body   any
-	// JWT side-effects consumed by the handler layer (Phase 2).
+	// JWT side-effects consumed by the handler layer.
 	Access     string
 	Refresh    string
 	RefreshExp time.Time
@@ -34,12 +35,13 @@ func detail(msg string) Result {
 }
 
 func serverError(err error) Result {
-	return Result{Status: 500, Body: gin.H{"detail": err.Error()}}
+	log.Printf("internal error: %v", err)
+	return Result{Status: 500, Body: gin.H{"detail": "Internal server error."}}
 }
 
 const paidStatusList = "'paid','processing','shipped','delivered'"
 
-// baseProductSQL mirrors shop.api_ninja._product_queryset(): available products
+// baseProductSQL is the shared product listing query: available products
 // with public-comment aggregates and sold counts over paid-stage orders.
 const baseProductSQL = `
 FROM shop_product p
@@ -433,8 +435,8 @@ func toPyStr(v any) string {
 	}
 }
 
-// toPyInt mirrors Python int(): truncates floats, parses plain integer
-// strings, rejects floats-in-strings and everything else.
+// toPyInt coerces a JSON value to int: truncates floats, parses plain
+// integer strings, rejects floats-in-strings and everything else.
 func toPyInt(v any) (int, bool) {
 	switch t := v.(type) {
 	case float64:
@@ -464,7 +466,7 @@ func (s *Shop) CreateComment(productID int64, payload map[string]any) Result {
 		return Result{Status: 404, Body: gin.H{"detail": "Not found."}}
 	}
 	verrs := gin.H{}
-	// Python str(payload.get("author_name", "")): absent key -> "", explicit
+	// Strict string coercion of a payload field: absent key -> "", explicit
 	// null -> "None". Mirror that exactly.
 	pyGet := func(payload map[string]any, key, missing string) string {
 		if v, ok := payload[key]; ok {

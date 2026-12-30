@@ -30,6 +30,14 @@ func NewRouter(cfg *config.Config) (*gin.Engine, error) {
 	orders := service.NewOrders(db, cart)
 
 	r := gin.New()
+	// Without a trusted-proxy list, X-Forwarded-For is ignored: otherwise the
+	// login throttle could be bypassed by rotating that header. Behind a
+	// reverse proxy, set TRUSTED_PROXIES to the proxy's address/CIDR so
+	// ClientIP resolves the real client instead of lumping everyone into one
+	// throttle bucket.
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		return nil, fmt.Errorf("TRUSTED_PROXIES: %w", err)
+	}
 	r.Use(gin.Recovery(), gin.Logger(), middleware.CORS(cfg.CORSAllowedOrigin))
 
 	r.GET("/healthz", func(c *gin.Context) {

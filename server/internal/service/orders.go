@@ -12,8 +12,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// Orders mirrors orders.api_ninja: coupon CRUD, email-proof order access,
-// the order/return state machines, and the simulated WeChat pay/refund flow.
+// Orders implements the orders surface: coupon CRUD, email-proof order
+// access, the order/return state machines, and the simulated WeChat
+// pay/refund flow.
 type Orders struct {
 	db   *gorm.DB
 	cart *Cart
@@ -73,7 +74,7 @@ func labelsCSV(labels map[string]string, values []string) string {
 	return strings.Join(parts, ", ")
 }
 
-// ---- decimal helpers (Python Decimal semantics) ----
+// ---- decimal helpers (exact decimal semantics) ----
 
 // decRat parses the way Decimal(str(value)) does: json numbers via their
 // shortest repr, strings directly; bool/None/list -> InvalidOperation.
@@ -106,7 +107,7 @@ func ratFloat(r *big.Rat) float64 {
 	return f
 }
 
-// ratDecText renders an exact decimal string like Python str(Decimal), e.g.
+// ratDecText renders an exact decimal string in shortest form, e.g.
 // 5 -> "5", 1/100 -> "0.01"; SQLite NUMERIC affinity then stores it numeric.
 func ratDecText(r *big.Rat) string {
 	f := new(big.Float).SetPrec(128).SetRat(r)
@@ -463,7 +464,7 @@ FROM orders_returnrequest WHERE order_id = ? ORDER BY requested_at DESC, id ASC`
 	return out, nil
 }
 
-// serializeOrder implements _order_to_dict (subtotal/total via exact Decimal).
+// serializeOrder builds the order dict (subtotal/total via exact Decimal).
 func (s *Orders) serializeOrder(o *orderRow) (gin.H, error) {
 	items, err := s.orderItems(o.ID)
 	if err != nil {
@@ -560,8 +561,8 @@ func (s *Orders) CouponList(a Actor, q ListQuery) Result {
 	return Result{Status: 200, Body: out}
 }
 
-// validateCouponPayload mirrors _validate_coupon_payload; "present" uses
-// key-presence (Python has_field), values keep Python str()/int() semantics.
+// validateCouponPayload checks coupon fields; "present" uses key-presence,
+// values keep strict str()/int() conversion semantics.
 func (s *Orders) validateCouponPayload(payload map[string]any, partial bool, instance *couponRow) (map[string]any, gin.H) {
 	errors := gin.H{}
 	data := map[string]any{}

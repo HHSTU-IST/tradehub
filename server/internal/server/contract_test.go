@@ -74,7 +74,7 @@ func TestContractRouteCoverage(t *testing.T) {
 	}
 
 	var missing, extra []string
-	// intentional contract extensions (JWT double token, Phase 2)
+	// intentional contract extensions (JWT double-token endpoints)
 	allowed := map[string]bool{
 		"POST /api/auth/login/":   true,
 		"POST /api/auth/refresh/": true,
