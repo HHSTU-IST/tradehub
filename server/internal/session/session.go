@@ -23,17 +23,32 @@ const (
 )
 
 type Manager struct {
-	db  *gorm.DB
-	age time.Duration
+	db     *gorm.DB
+	age    time.Duration
+	secure bool
 }
 
-func NewManager(db *gorm.DB) *Manager {
+func NewManager(db *gorm.DB, secure bool) *Manager {
 	db.Exec(`CREATE TABLE IF NOT EXISTS ` + tableName + ` (
 		session_key  TEXT PRIMARY KEY,
 		session_data TEXT NOT NULL,
 		expires_at   TEXT NOT NULL
 	)`)
-	return &Manager{db: db, age: defaultAge}
+	m := &Manager{db: db, age: defaultAge, secure: secure}
+	go m.janitor()
+	return m
+}
+
+// janitor deletes session rows nobody loads anymore (abandoned cookies).
+// Load only sweeps rows it happens to hit. RFC3339 UTC strings compare
+// lexicographically in chronological order.
+func (m *Manager) janitor() {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for range tick.C {
+		m.db.Exec("DELETE FROM "+tableName+" WHERE expires_at < ?",
+			time.Now().UTC().Format(time.RFC3339))
+	}
 }
 
 type Store struct {
@@ -103,7 +118,7 @@ func (m *Manager) Finalize(c *gin.Context, st *Store, status int) {
 		}
 		http.SetCookie(c.Writer, &http.Cookie{
 			Name: cookieName, Value: "", Path: cookiePath, MaxAge: -1,
-			Expires: time.Unix(0, 0).UTC(), HttpOnly: true, SameSite: http.SameSiteLaxMode,
+			Expires: time.Unix(0, 0).UTC(), HttpOnly: true, Secure: m.secure, SameSite: http.SameSiteLaxMode,
 		})
 		return
 	}
@@ -120,16 +135,16 @@ func (m *Manager) Finalize(c *gin.Context, st *Store, status int) {
 	}
 	res := m.db.Exec("UPDATE "+tableName+" SET session_data = ?, expires_at = ? WHERE session_key = ?",
 		string(data), expires, st.Key)
-	if res.Error != nil || res.RowsAffected == 0 {
-		if res.Error != nil {
-			return
-		}
+	if res.Error != nil {
+		return
+	}
+	if res.RowsAffected == 0 {
 		m.db.Exec("INSERT INTO "+tableName+" (session_key, session_data, expires_at) VALUES (?, ?, ?)",
 			st.Key, string(data), expires)
 	}
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: cookieName, Value: st.Key, Path: cookiePath, Expires: time.Now().UTC().Add(m.age),
-		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: m.secure, SameSite: http.SameSiteLaxMode,
 	})
 }
 

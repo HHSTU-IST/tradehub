@@ -30,7 +30,11 @@ func (c *payCache) get(key string) *paySession {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.data[key]
-	if !ok || time.Now().After(e.expireAt) {
+	if !ok {
+		return nil
+	}
+	if time.Now().After(e.expireAt) {
+		delete(c.data, key)
 		return nil
 	}
 	return e.sess

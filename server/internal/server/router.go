@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/HHSTU-IST/tradehub/server/internal/auth"
@@ -14,12 +15,17 @@ import (
 )
 
 func NewRouter(cfg *config.Config) (*gin.Engine, error) {
+	// The config default is a published literal; in release mode tokens must
+	// be signed with a secret only the deployment knows.
+	if gin.Mode() == gin.ReleaseMode && cfg.JWTSecret == "dev-insecure-secret" {
+		return nil, fmt.Errorf("JWT_SECRET must be set explicitly in release mode")
+	}
 	db, err := database.Open(cfg)
 	if err != nil {
 		return nil, err
 	}
 	jwt := auth.NewManager(cfg.JWTSecret, cfg.JWTAccessTTL, cfg.JWTRefreshTTL)
-	sess := session.NewManager(db)
+	sess := session.NewManager(db, cfg.CookieSecure)
 	cart := service.NewCart(db)
 	orders := service.NewOrders(db, cart)
 

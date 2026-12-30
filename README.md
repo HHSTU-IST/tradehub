@@ -236,5 +236,6 @@ Go 后端读取以下环境变量（均有开发环境默认值）：
 - `PORT`: 监听端口，默认 `8080`
 - `SQLITE_PATH`: SQLite 数据库路径，默认 `../data/db.sqlite3`（相对 `server/` 运行目录）
 - `MEDIA_ROOT`: 媒体文件根目录，默认 `../data/media`
-- `JWT_SECRET`: JWT 签名密钥；未设置时用开发占位值，生产务必显式配置
+- `JWT_SECRET`: JWT 签名密钥；未设置时用开发占位值，`GIN_MODE=release` 下若仍用占位值会拒绝启动
+- `COOKIE_SECURE`: 置 `1` 时给会话 cookie 与刷新令牌 cookie 加 `Secure` 标志（HTTPS 部署务必开启）
 - `POSTGRES_DSN`: 可选；设置后使用 Postgres 替代 SQLite

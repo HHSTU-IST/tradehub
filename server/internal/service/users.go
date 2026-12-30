@@ -877,6 +877,30 @@ func newScanStore() *scanStore { return &scanStore{data: map[string]*scanSession
 
 const scanTTL = 180 * time.Second
 
+// scanGrace keeps an expired session readable as "expired" to pollers for a
+// while; create() prunes entries older than this so the store cannot grow
+// without bound (the create endpoint is anonymous).
+const scanGrace = 10 * time.Minute
+
+// maxScanSessions is the hard cap on concurrently tracked scan flows.
+const maxScanSessions = 10000
+
+func (st *scanStore) create(id string, s *scanSession) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	cutoff := time.Now().UTC().Add(-scanGrace)
+	for k, e := range st.data {
+		if e.ExpiresAt.Before(cutoff) {
+			delete(st.data, k)
+		}
+	}
+	if len(st.data) >= maxScanSessions {
+		return false
+	}
+	st.data[id] = s
+	return true
+}
+
 func tokenURLSafe(n int) string {
 	b := make([]byte, n)
 	rand.Read(b)
@@ -906,9 +930,10 @@ func (u *Users) ScanCreateSession(payload map[string]any) Result {
 	exp := time.Now().UTC().Add(scanTTL)
 	poll := tokenURLSafe(24)
 	s := &scanSession{Provider: provider, Status: "pending", ExpiresAt: exp, PollToken: poll}
-	u.scan.mu.Lock()
-	u.scan.data[id] = s
-	u.scan.mu.Unlock()
+	if !u.scan.create(id, s) {
+		return Result{Status: 429, Body: gin.H{
+			"detail": "Too many active scan-login sessions. Try again later."}}
+	}
 	return Result{Status: 201, Body: gin.H{
 		"session_id": id, "provider": provider, "status": "pending",
 		"expires_at": pyTimeISO(exp), "expires_in": remainingSeconds(exp), "poll_token": poll,

@@ -10,29 +10,12 @@ Icon
 # Thumbnails
 ._*
 
-### Python template
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-### Django template
 *.log
-*.pot
-*.pyc
-__pycache__/
-db.sqlite3
+*.gz
+# The shipped weak-password blacklist is a build/runtime asset, not an artifact
+!server/assets/*.gz
+*.sqlite*
 media
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
-.venv
-.python-version
 dist
 
 # Local secrets (keep the example template tracked)

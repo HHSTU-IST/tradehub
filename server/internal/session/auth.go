@@ -15,10 +15,6 @@ func (st *Store) AuthUserID() (int64, bool) {
 	case string:
 		n, err := strconv.ParseInt(t, 10, 64)
 		return n, err == nil
-	case int64:
-		return t, true
-	case int:
-		return int64(t), true
 	default:
 		return Int64(v)
 	}

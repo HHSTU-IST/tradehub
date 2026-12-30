@@ -23,11 +23,6 @@ func (o *Object) Len() int { return len(o.keys) }
 
 func (o *Object) Keys() []string { return o.keys }
 
-func (o *Object) Has(key string) bool {
-	_, ok := o.values[key]
-	return ok
-}
-
 func (o *Object) Get(key string) (any, bool) {
 	v, ok := o.values[key]
 	return v, ok
